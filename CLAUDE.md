@@ -62,6 +62,14 @@ The tools load React, Babel and 29 libraries from `unpkg.com` and
 `@babel/standalone` means the browser compiles JSX on every page load.
 Vendoring those locally is the largest available improvement.
 
+## The project map (`map/`)
+
+`bluejetty.ca/map` is the owner's private working map of past projects. It is deliberately
+**not linked** from the homepage. `map/index.html` is generated (~12 MB, the Saskatchewan base
+map is built in); edit `map/src/` and rebuild per `map/src/README.md`, never the output by hand.
+The page holds no project data — projects, photos and PDFs live in the owner's PROJECTS.zip and
+browser — so a visitor sees an empty map. A lock screen exists in the code but is off (no hash set).
+
 ## Known and unfinished
 
 - **The homepage links to nothing but a PDF and a phone number.** Eleven
