@@ -1,0 +1,841 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Project map</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+:root{--bg:#f4f6f9;--panel:#fff;--ink:#16202e;--mute:#5b6779;--line:#dde3ea;--blue:#2154b4;--blue2:#1e90ff;
+--need:#e0533d;--done:#2e9e5b;--skip:#8a94a6}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{font:15px/1.45 Arial,Helvetica,sans-serif;color:var(--ink);background:var(--bg);display:flex;flex-direction:column}
+header{display:flex;align-items:center;gap:12px;padding:8px 14px;background:var(--blue);color:#fff}
+header h1{font-size:18px;margin:0;font-weight:700}
+header .count{opacity:.85;font-size:13px}
+header .saved{margin-left:auto;font-size:12px;opacity:.9;text-align:right}
+header .saved.dirty{background:#ffd43b;color:#16202e;padding:3px 8px;border-radius:6px;opacity:1;font-weight:700}
+header .fname{font-size:13px;opacity:.85}
+main{flex:1;display:flex;min-height:0}
+#map{flex:1;min-height:0}
+aside{width:360px;background:var(--panel);border-left:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+.pad{padding:12px 14px}
+.scroll{overflow-y:auto;flex:1}
+button,.btn{font:inherit;font-size:14px;border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:8px;padding:8px 12px;cursor:pointer;min-height:38px;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+button:hover,.btn:hover{border-color:var(--blue2)}
+button.primary{background:var(--blue);border-color:var(--blue);color:#fff}
+button.danger{color:#b3261e}
+button.danger.armed{background:#b3261e;color:#fff;border-color:#b3261e}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--blue2);outline-offset:1px}
+input,select,textarea{font:inherit;font-size:16px;width:100%;padding:7px 9px;border:1px solid var(--line);border-radius:7px;background:#fff;color:var(--ink)}
+textarea{min-height:56px;resize:vertical}
+label{display:block;font-size:12px;color:var(--mute);margin:8px 0 3px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.row>*{flex:1}
+.row>.fit{flex:none}
+#form{border-bottom:1px solid var(--line);background:#f8fafc}
+#form h2{font-size:15px;margin:0 0 4px}
+#geo{margin-top:6px}
+#geo button{width:100%;justify-content:flex-start;text-align:left;margin-top:4px;font-size:13px;min-height:34px}
+.hint{font-size:12px;color:var(--mute);margin-top:6px}
+.picking #map{cursor:crosshair}
+.filters{border-bottom:1px solid var(--line);display:grid;gap:8px}
+.legend{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--mute)}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:4px;vertical-align:-1px}
+ul{list-style:none;margin:0;padding:0}
+li.item{display:flex;gap:10px;align-items:flex-start;padding:10px 14px;border-bottom:1px solid var(--line);cursor:pointer}
+li.item:hover{background:#f2f6fc}
+li.item.sel{background:#e8f0fd}
+li.item input{width:auto;margin-top:3px;flex:none;width:18px;height:18px}
+.badge{flex:none;width:26px;height:26px;border-radius:50%;color:#fff;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center}
+.it-name{font-weight:700}
+.it-sub{font-size:12px;color:var(--mute)}
+.empty{padding:24px 16px;color:var(--mute);text-align:center}
+.empty b{color:var(--ink);display:block;font-size:16px;margin-bottom:6px}
+.tools{border-top:1px solid var(--line);display:grid;gap:8px}
+.pin{width:30px;height:30px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:var(--c);border:2px solid #fff;box-shadow:0 2px 5px rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center}
+.pin span{transform:rotate(45deg);color:#fff;font:700 12px Arial,sans-serif}
+.pin.hl{outline:3px solid #ffd43b}
+.leaflet-popup-content{font:14px/1.4 Arial,sans-serif;margin:12px 14px}
+.pop h3{margin:0 0 2px;font-size:15px}
+.pop p{margin:4px 0}
+.pop .row{margin-top:8px}
+.pop .btn,.pop button{font-size:13px;padding:5px 9px;min-height:32px}
+.bj-place{transform:translate(-50%,-50%);white-space:nowrap;font:700 12px Arial,sans-serif;color:#2a3446;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff;pointer-events:none}
+.bj-place-0{font-size:16px;color:#173e86;letter-spacing:.02em}
+.bj-place-1{font-size:13px}
+.bj-place-3{font-weight:400;font-size:11px}
+.leaflet-container{background:#f5f3ee}
+.files{display:grid;grid-template-columns:repeat(auto-fill,minmax(70px,1fr));gap:6px;margin-top:4px}
+.file{position:relative;aspect-ratio:1;border:1px solid var(--line);border-radius:7px;overflow:hidden;background:#eef2f7;display:flex;align-items:center;justify-content:center;font-size:11px;text-align:center;color:var(--mute);cursor:pointer;padding:0}
+.file img{width:100%;height:100%;object-fit:cover;display:block}
+.file .pdf{padding:4px;overflow:hidden;word-break:break-word}
+.file .pdf b{display:block;color:#b3261e;font-size:13px}
+.file .x{position:absolute;top:2px;right:2px;min-height:0;width:22px;height:22px;padding:0;border-radius:50%;font-size:12px;background:rgba(255,255,255,.9)}
+.file .x.armed{background:#b3261e;color:#fff;border-color:#b3261e}
+.pop-files{display:grid;grid-template-columns:repeat(4,56px);gap:4px;margin-top:8px}
+.pop-files .file{width:56px;height:56px}
+#viewer{position:fixed;inset:0;background:rgba(10,14,22,.94);z-index:3000;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:10px;padding:16px}
+#viewer[hidden],[hidden]{display:none!important}
+#viewer img{max-width:100%;max-height:calc(100vh - 110px);object-fit:contain}
+#viewer .vbar{display:flex;gap:10px;align-items:center;color:#fff;font-size:14px}
+#viewer button{background:#fff}
+#detail{display:flex;flex-direction:column;min-height:0;flex:1}
+#detail .dhead{padding:12px 14px;border-bottom:1px solid var(--line)}
+#detail h2{margin:6px 0 2px;font-size:19px}
+#detail .meta{color:var(--mute);font-size:13px}
+#detail .notes{margin:8px 0 0;font-size:14px;white-space:pre-wrap}
+#detail .row{margin-top:10px}
+#detail .gal{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}
+#detail .gal .file{aspect-ratio:4/3}
+#detail h3{font-size:13px;color:var(--mute);margin:14px 0 6px;font-weight:600}
+.pdfrow{display:flex;gap:8px;align-items:center;padding:8px 10px;border:1px solid var(--line);border-radius:8px;margin-bottom:6px;cursor:pointer;background:#fff}
+.pdfrow b{color:#b3261e;font-size:12px}
+.pdfrow span{flex:1;font-size:14px;overflow-wrap:anywhere}
+.pdfrow:hover,.gal .file:hover{border-color:var(--blue2)}
+#gate{position:fixed;inset:0;z-index:5000;background:#2154b4;display:flex;align-items:center;justify-content:center;padding:16px}
+#gate form{background:#fff;border-radius:12px;padding:22px;width:min(360px,100%);box-shadow:0 10px 30px rgba(0,0,0,.25)}
+#gate h2{margin:0 0 4px;font-size:20px}
+#gate .err{color:#b3261e;font-size:13px;min-height:18px;margin-top:6px}
+#gate label.chk{display:flex;gap:8px;align-items:center;font-size:14px;color:var(--ink);margin-top:10px}
+#gate label.chk input{width:18px;height:18px}
+.toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:#16202e;color:#fff;padding:9px 14px;border-radius:8px;font-size:14px;z-index:2000}
+@media(max-width:760px){
+  main{flex-direction:column}
+  #map{flex:none;height:55vh}
+  aside{width:auto;border-left:0;border-top:1px solid var(--line);flex:1}
+}
+</style>
+</head>
+<body>
+<div id="gate" hidden>
+  <form id="gateForm">
+    <h2>Project map</h2>
+    <p class="hint">Private tool. Enter the password.</p>
+    <label for="gatePw">Password</label>
+    <input id="gatePw" type="password" autocomplete="current-password">
+    <label class="chk"><input type="checkbox" id="gateKeep" checked> Remember on this device</label>
+    <div class="err" id="gateErr"></div>
+    <button type="submit" class="primary" style="width:100%;margin-top:6px">Open</button>
+  </form>
+</div>
+<header>
+  <h1 id="title">Project map</h1>
+  <span class="count" id="count"></span>
+  <span class="fname" id="fname"></span>
+  <span class="saved" id="saved"></span>
+</header>
+<main>
+  <div id="map"></div>
+  <aside>
+    <div class="pad" style="border-bottom:1px solid var(--line)">
+      <button class="primary" id="addBtn" style="width:100%">+ Add a project</button>
+    </div>
+
+    <form id="form" class="pad" hidden>
+      <h2 id="formTitle">New project</h2>
+      <label for="fName">Name</label>
+      <input id="fName" placeholder="e.g. Aqua Terra condos" required>
+      <div class="row">
+        <div><label for="fType">Type</label><select id="fType"></select></div>
+        <div><label for="fStatus">Photo</label><select id="fStatus"></select></div>
+      </div>
+      <label for="fAddr">Address</label>
+      <div class="row">
+        <input id="fAddr" placeholder="e.g. 419 Nelson Road">
+        <button type="button" class="fit" id="findBtn">Find</button>
+      </div>
+      <label for="fArea">Search in</label>
+      <select id="fArea">
+        <option value="sk">Saskatoon</option>
+        <option value="prov">All of Saskatchewan (towns, acreages)</option>
+      </select>
+      <div id="geo"></div>
+      <div class="row" style="margin-top:8px">
+        <button type="button" id="pickBtn">Pick spot on map</button>
+      </div>
+      <div class="hint" id="pinHint">No pin yet: use Find, or Pick spot on map.</div>
+      <label for="fTown">Town / city</label>
+      <input id="fTown" placeholder="Saskatoon">
+      <label for="fYear">Year (optional)</label>
+      <input id="fYear" placeholder="e.g. 2019" inputmode="numeric">
+      <label for="fNotes">Notes</label>
+      <textarea id="fNotes" placeholder="Best angle, who to ask, plan file name…"></textarea>
+      <label>Photos and plan PDFs</label>
+      <div class="files" id="fFiles"></div>
+      <div class="row" style="margin-top:6px"><button type="button" id="addFilesBtn">+ Add photos / PDFs</button></div>
+      <input type="file" id="fileIn" accept="image/*,application/pdf,.pdf" multiple hidden>
+      <div class="hint" id="fileHint">Photos are resized to save space. Drop files onto this panel too.</div>
+      <div class="row" style="margin-top:10px">
+        <button type="submit" class="primary">Save</button>
+        <button type="button" id="cancelBtn">Cancel</button>
+        <button type="button" class="danger fit" id="delBtn" hidden>Delete</button>
+      </div>
+    </form>
+
+    <section id="detail" hidden>
+      <div class="dhead">
+        <button type="button" id="backBtn">‹ Back to list</button>
+        <h2 id="dName"></h2>
+        <div class="meta" id="dMeta"></div>
+        <div class="meta" id="dAddr"></div>
+        <p class="notes" id="dNotes"></p>
+        <div class="row">
+          <a class="btn" id="dDir" target="_blank" rel="noopener">Directions</a>
+          <a class="btn" id="dSv" target="_blank" rel="noopener">Street View</a>
+          <button type="button" id="dEdit">Edit</button>
+        </div>
+      </div>
+      <div class="scroll pad" id="dBody">
+        <div id="dPhotosWrap"><h3 id="dPhotosH">Photos</h3><div class="gal" id="dPhotos"></div></div>
+        <div id="dPdfsWrap"><h3>Plans and PDFs</h3><div id="dPdfs"></div></div>
+        <p class="hint" id="dEmpty">No photos or PDFs yet. Add some below, or drop files onto this panel.</p>
+        <div class="row"><button type="button" class="primary" id="dAdd">+ Add photos / PDFs</button></div>
+        <div class="hint" id="dHint"></div>
+      </div>
+    </section>
+
+    <section id="setPanel" class="scroll pad" hidden>
+      <button type="button" id="setBack">‹ Back to list</button>
+      <h2 id="setH" style="font-size:18px;margin:10px 0 4px"></h2>
+      <p class="hint" id="setWarn"></p>
+      <div id="newOnly">
+        <label for="nName">File name</label>
+        <input id="nName" placeholder="e.g. TOURIST">
+        <label for="nPreset">Start from</label>
+        <select id="nPreset"><option value="drafting">Drafting projects</option><option value="tourist">Tourist map</option><option value="realestate">Real estate listings</option><option value="blank">Blank</option></select>
+      </div>
+      <label for="cTitle">Map title</label>
+      <input id="cTitle">
+      <label for="cTypes">Types: one per line, a letter or two for the pin, then the name</label>
+      <textarea id="cTypes" style="min-height:150px"></textarea>
+      <label for="cStatus">Statuses: one per line. Pins are coloured by status; the first is used for new places.</label>
+      <textarea id="cStatus" style="min-height:90px"></textarea>
+      <div class="legend" id="cColors" style="margin-top:6px"></div>
+      <div class="row" style="margin-top:12px"><button type="button" class="primary" id="setOk"></button><button type="button" id="setCancel">Cancel</button></div>
+    </section>
+
+    <div class="filters pad">
+      <input id="q" placeholder="Search name, address or notes">
+      <div class="row">
+        <select id="ft"><option value="">All types</option></select>
+        <select id="fs"><option value="">Any photo status</option></select>
+      </div>
+      <div class="legend" id="legend"></div>
+    </div>
+
+    <ul class="scroll" id="list"></ul>
+
+    <div class="tools pad">
+      <button id="routeBtn" disabled>Route: tick projects in the list</button>
+      <div class="row">
+        <button id="newBtn">New file</button>
+        <button id="catBtn">Categories</button>
+        <button id="fitBtn">Show all</button>
+        <button id="openBtn">Open file</button>
+        <button id="saveBtn" class="primary">Save file</button>
+        <button id="expKml">For Google</button>
+      </div>
+      <input type="file" id="impFile" accept=".zip,.json,application/zip,application/json" hidden>
+      <div class="hint" id="storeInfo"></div>
+      <div class="hint">Save file writes everything to one zip (like PROJECTS.zip): a folder per address with its PDFs and photos, which you can browse without the map. Open file loads it back. This browser also remembers your work between saves. For Google makes a KML file for Google My Maps.</div>
+    </div>
+  </aside>
+</main>
+
+<div id="viewer" hidden>
+  <img id="vImg" alt="">
+  <div class="vbar"><button id="vPrev">Previous</button><span id="vCap"></span><button id="vNext">Next</button><button id="vClose">Close</button></div>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script id="bjmapdata" type="application/json">null</script>
+<script>/*BJMAP*/</script>
+<script>
+{
+const KEY='bj-project-map-v1';
+// ---- simple lock screen, only when the map is opened from a website (not from a file on this computer)
+const PW_HASH='__PW_HASH__';
+(function gate(){
+  if(location.protocol==='file:'||!/^[0-9a-f]{64}$/.test(PW_HASH))return;
+  let ok=false;try{ok=localStorage.getItem(KEY+'-unlocked')===PW_HASH}catch(e){}
+  if(ok)return;
+  const g=document.getElementById('gate');g.hidden=false;document.getElementById('gatePw').focus();
+  document.getElementById('gateForm').addEventListener('submit',async e=>{
+    e.preventDefault();
+    const pw=document.getElementById('gatePw').value;
+    const buf=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('bluejetty-map:'+pw));
+    const h=[...new Uint8Array(buf)].map(b=>b.toString(16).padStart(2,'0')).join('');
+    if(h!==PW_HASH){document.getElementById('gateErr').textContent='Wrong password';return}
+    if(document.getElementById('gateKeep').checked)try{localStorage.setItem(KEY+'-unlocked',h)}catch(err){}
+    g.hidden=true;
+  });
+})();
+const COLORS=['#e0533d','#2e9e5b','#8a94a6','#2f7de1','#f08c00','#8e44ad','#0ca678','#c2255c'];
+const PRESETS={
+  drafting:{title:'Project map',types:[['house','House','H'],['garage','Garage','G'],['basement','Basement suite','B'],['reno','Addition / reno','R'],['multi','Condo / multi-family','M'],['care','Care home / seniors','C'],['commercial','Commercial','X'],['other','Other','O']],statuses:[['need','Need photo'],['done','Photographed'],['skip','Not needed']]},
+  tourist:{title:'Tourist map',types:[['attraction','Attraction','A'],['food','Restaurant / café','R'],['shop','Shop','S'],['hotel','Hotel','H'],['park','Park / outdoors','P'],['venue','Event venue','E'],['advertiser','Advertiser','$'],['other','Other','O']],statuses:[['idea','Idea'],['confirmed','Confirmed'],['onmap','On the map']]},
+  realestate:{title:'Listings',types:[['house','House','H'],['condo','Condo','C'],['town','Townhouse','T'],['acreage','Acreage','A'],['lot','Lot / land','L'],['commercial','Commercial','X'],['other','Other','O']],statuses:[['soon','Coming soon'],['active','Active'],['conditional','Conditionally sold'],['sold','Sold']]},
+  blank:{title:'My map',types:[['place','Place','P'],['other','Other','O']],statuses:[['todo','To do'],['done','Done']]}
+};
+let TYPES=[], STATUS=[], T={}, S={}, settings=null;
+const tOf=k=>T[k]||TYPES[TYPES.length-1]||['other','Other','O'];
+const sOf=k=>S[k]||STATUS[0]||['todo','To do',COLORS[0]];
+const $=id=>document.getElementById(id);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+let items=[];
+try{items=JSON.parse(localStorage.getItem(KEY)||'[]')||[]}catch(e){items=[]}
+let editing=null, draftLL=null, picking=false, route=new Set();
+
+let fileName='', dirty=false;
+try{fileName=localStorage.getItem(KEY+'-file')||'';dirty=localStorage.getItem(KEY+'-dirty')==='1'}catch(e){}
+function setDirty(v){
+  dirty=v;try{localStorage.setItem(KEY+'-dirty',v?'1':'0');localStorage.setItem(KEY+'-file',fileName)}catch(e){}
+  $('fname').textContent=fileName?'· '+fileName:'';
+  $('saved').classList.toggle('dirty',v);
+  $('saved').textContent=v?'Unsaved changes: press Save file':(fileName?'Saved to file':'');
+}
+function save(markDirty=true){
+  try{localStorage.setItem(KEY,JSON.stringify(items))}catch(e){toast('This browser could not keep a copy: press Save file')}
+  if(markDirty)setDirty(true);
+}
+function toast(msg){const t=document.createElement('div');t.className='toast';t.textContent=msg;document.body.appendChild(t);setTimeout(()=>t.remove(),2600)}
+
+// ---- map
+const map=L.map('map',{zoomControl:true,maxZoom:20}).setView([52.1332,-106.6700],12);
+let mapData=null;
+try{mapData=JSON.parse(document.getElementById('bjmapdata').textContent)}catch(e){}
+window.projectMap=map;
+const street=L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',{maxZoom:20,subdomains:'abcd',attribution:'&copy; OpenStreetMap contributors &copy; CARTO'});
+const street2=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Map &copy; Esri, OpenStreetMap contributors'});
+const sat=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Imagery &copy; Esri'});
+const bases={};
+if(mapData&&window.BJMap){bases['Bluejetty map (offline)']=BJMap.layer(mapData)}
+Object.assign(bases,{'Streets':street,'Streets (Esri)':street2,'Satellite':sat});
+let baseName=Object.keys(bases)[0];
+try{const b=localStorage.getItem(KEY+'-base');if(b&&bases[b])baseName=b}catch(e){}
+bases[baseName].addTo(map);
+L.control.layers(bases,null,{position:'topleft'}).addTo(map);
+map.on('baselayerchange',e=>{try{localStorage.setItem(KEY+'-base',e.name)}catch(err){};placeNames(e.name)});
+let placeGroup=null;
+function placeNames(name){
+  const ours=name==='Bluejetty map (offline)';
+  if(ours&&!placeGroup&&mapData)placeGroup=BJMap.labels(map,mapData);
+  if(!ours&&placeGroup){placeGroup.remove();placeGroup=null}
+}
+placeNames(baseName);
+const markers=new Map();
+let draftMarker=null;
+
+function icon(it,hl){
+  const c=sOf(it.status)[2], letter=tOf(it.type)[2];
+  return L.divIcon({className:'',html:`<div class="pin${hl?' hl':''}" style="--c:${c}"><span>${letter}</span></div>`,iconSize:[30,30],iconAnchor:[15,30],popupAnchor:[0,-28]});
+}
+function gmaps(it){return 'https://www.google.com/maps/dir/?api=1&destination='+it.lat+','+it.lng+'&travelmode=driving'}
+function sview(it){return 'https://www.google.com/maps/@?api=1&map_action=pano&viewpoint='+it.lat+','+it.lng}
+function popup(it){
+  return `<div class="pop"><h3>${esc(it.name)}</h3>
+  <p>${esc(tOf(it.type)[1])} · ${esc(sOf(it.status)[1])}${it.year?' · '+esc(it.year):''}</p>
+  ${it.address?`<p>${esc(it.address)}</p>`:''}${it.notes?`<p style="color:#5b6779">${esc(it.notes)}</p>`:''}
+  <div class="row"><a class="btn" href="${gmaps(it)}" target="_blank" rel="noopener">Directions</a>
+  <a class="btn" href="${sview(it)}" target="_blank" rel="noopener">Street View</a>
+  <button data-edit="${esc(it.id)}">Edit</button></div>
+  <div class="pop-files" data-files="${esc(it.id)}"></div></div>`;
+}
+function drawMarkers(){
+  for(const m of markers.values())m.remove();
+  markers.clear();
+  for(const it of visible()){
+    if(it.lat==null)continue;
+    const m=L.marker([it.lat,it.lng],{icon:icon(it,route.has(it.id)||it.id===detailId),title:it.name,zIndexOffset:it.id===detailId?500:0}).addTo(map);
+    m.on('click',()=>showDetail(it.id));
+    markers.set(it.id,m);
+  }
+}
+map.on('popupopen',e=>{
+  const b=e.popup.getElement().querySelector('[data-edit]');
+  if(b)b.onclick=()=>{map.closePopup();openForm(items.find(i=>i.id===b.dataset.edit))};
+  const slot=e.popup.getElement().querySelector('[data-files]');
+  if(slot)showFiles(slot,slot.dataset.files,false);
+});
+map.on('click',e=>{if(picking){setDraft(e.latlng.lat,e.latlng.lng);setPicking(false)}});
+
+// ---- list and filters
+function applySettings(st,persist=true){
+  settings=JSON.parse(JSON.stringify(st&&st.types&&st.statuses?st:PRESETS.drafting));
+  TYPES=settings.types.map(t=>[t[0],t[1],String(t[2]||t[1][0]||'?').slice(0,2)]);
+  STATUS=settings.statuses.map((x,i)=>[x[0],x[1],COLORS[i%COLORS.length]]);
+  T=Object.fromEntries(TYPES.map(t=>[t[0],t]));S=Object.fromEntries(STATUS.map(x=>[x[0],x]));
+  for(const id of ['fType','ft','fStatus','fs']){const el=$(id);while(el.options.length>(id==='ft'||id==='fs'?1:0))el.remove(el.options.length-1)}
+  for(const [v,l] of TYPES){$('fType').add(new Option(l,v));$('ft').add(new Option(l,v))}
+  for(const [v,l] of STATUS){$('fStatus').add(new Option(l,v));$('fs').add(new Option(l,v))}
+  $('legend').innerHTML=STATUS.map(x=>`<span><span class="dot" style="background:${x[2]}"></span>${esc(x[1])}</span>`).join('')+'<span>Letter = type</span>';
+  $('title').textContent=settings.title||'Project map';document.title=settings.title||'Project map';
+  if(persist)try{localStorage.setItem(KEY+'-settings',JSON.stringify(settings))}catch(e){}
+}
+let savedSettings=null;try{savedSettings=JSON.parse(localStorage.getItem(KEY+'-settings')||'null')}catch(e){}
+applySettings(savedSettings,false);
+
+function visible(){
+  const q=$('q').value.trim().toLowerCase(), ft=$('ft').value, fs=$('fs').value;
+  return items.filter(it=>(!ft||it.type===ft)&&(!fs||it.status===fs)&&(!q||[it.name,it.address,it.notes,it.year].join(' ').toLowerCase().includes(q)));
+}
+function render(){
+  const v=visible();
+  $('count').textContent=items.length+' project'+(items.length===1?'':'s')+' · '+items.filter(i=>sOf(i.status)[0]===STATUS[0][0]).length+' '+STATUS[0][1].toLowerCase();
+  if(!items.length){
+    $('list').innerHTML='<li class="empty"><b>No projects yet</b>Press “Add a project”, type the address and press Find, or pick the spot on the map.</li>';
+  }else if(!v.length){
+    $('list').innerHTML='<li class="empty">Nothing matches the search.</li>';
+  }else{
+    $('list').innerHTML=v.map(it=>`<li class="item${route.has(it.id)?' sel':''}" data-id="${esc(it.id)}">
+      <input type="checkbox" title="Add to route" ${route.has(it.id)?'checked':''}>
+      <span class="badge" style="background:${sOf(it.status)[2]}">${tOf(it.type)[2]}</span>
+      <span><span class="it-name">${esc(it.name)}</span><br><span class="it-sub">${esc(it.address||'No address')}${it.lat==null?' · no pin':''}${fileCount.get(it.id)?' · '+fileCount.get(it.id)+' file'+(fileCount.get(it.id)>1?'s':''):''}</span></span></li>`).join('');
+  }
+  const n=route.size;
+  $('routeBtn').disabled=!n;
+  $('routeBtn').textContent=n?`Open route in Google Maps (${n} stop${n>1?'s':''})`:'Route: tick projects in the list';
+  drawMarkers();
+}
+$('list').addEventListener('click',e=>{
+  const li=e.target.closest('li.item'); if(!li)return;
+  const id=li.dataset.id;
+  if(e.target.matches('input[type=checkbox]')){e.target.checked?route.add(id):route.delete(id);render();return}
+  const it=items.find(i=>i.id===id);
+  if(it&&it.lat!=null)map.setView([it.lat,it.lng],Math.max(map.getZoom(),16));
+  if(it)showDetail(id);
+});
+['q','ft','fs'].forEach(id=>$(id).addEventListener('input',render));
+
+// ---- form
+function setDraft(lat,lng){
+  draftLL={lat,lng};
+  if(!draftMarker){draftMarker=L.marker([lat,lng],{draggable:true,zIndexOffset:1000}).addTo(map);draftMarker.on('dragend',()=>{const p=draftMarker.getLatLng();draftLL={lat:p.lat,lng:p.lng}})}
+  else draftMarker.setLatLng([lat,lng]);
+  map.setView([lat,lng],Math.max(map.getZoom(),16));
+  $('pinHint').textContent='Pin placed. Drag the blue pin to fine-tune it.';
+}
+function clearDraft(){if(draftMarker){draftMarker.remove();draftMarker=null}draftLL=null}
+function setPicking(on){picking=on;document.body.classList.toggle('picking',on);$('pickBtn').textContent=on?'Click the map… (cancel)':'Pick spot on map'}
+function openForm(it){
+  if(detailId){detailId=null;$('detail').hidden=true;sideParts().forEach(el=>el.hidden=false)}
+  editing=it||null;
+  formPid=it?.id||newId();
+  $('form').hidden=false;$('addBtn').hidden=true;
+  $('formTitle').textContent=it?'Edit project':'New project';
+  $('fName').value=it?.name||'';$('fType').value=it?tOf(it.type)[0]:TYPES[0][0];$('fStatus').value=it?sOf(it.status)[0]:STATUS[0][0];
+  $('fAddr').value=it?.address||'';$('fTown').value=it?.town||'';$('fYear').value=it?.year||'';$('fNotes').value=it?.notes||'';
+  $('geo').innerHTML='';clearDraft();
+  $('pinHint').textContent='No pin yet: use Find, or Pick spot on map.';
+  if(it&&it.lat!=null){markers.get(it.id)?.remove();setDraft(it.lat,it.lng)}
+  $('delBtn').hidden=!it;$('delBtn').classList.remove('armed');$('delBtn').textContent='Delete';
+  showFiles($('fFiles'),formPid,true);
+  $('fName').focus();
+}
+function closeForm(){
+  if(formPid&&!items.some(i=>i.id===formPid))delProjectFiles(formPid).then(refreshCounts);
+  formPid=null;$('fFiles').innerHTML='';
+  $('form').hidden=true;$('addBtn').hidden=false;editing=null;clearDraft();setPicking(false);$('geo').innerHTML='';render()}
+$('addBtn').onclick=()=>openForm(null);
+$('cancelBtn').onclick=closeForm;
+$('pickBtn').onclick=()=>setPicking(!picking);
+$('form').addEventListener('submit',e=>{
+  e.preventDefault();
+  const rec={id:formPid,
+    name:$('fName').value.trim()||'Untitled',type:$('fType').value,status:$('fStatus').value,
+    address:$('fAddr').value.trim(),town:$('fTown').value.trim()||'Saskatoon',year:$('fYear').value.trim(),notes:$('fNotes').value.trim(),
+    lat:draftLL?+draftLL.lat.toFixed(6):null,lng:draftLL?+draftLL.lng.toFixed(6):null,
+    created:editing?.created||Date.now()};
+  if(editing)items=items.map(i=>i.id===rec.id?rec:i);else items.push(rec);
+  save();closeForm();toast(rec.lat==null?'Saved, but it has no pin yet':'Saved');
+});
+$('delBtn').onclick=()=>{
+  const b=$('delBtn');
+  if(!b.classList.contains('armed')){b.classList.add('armed');b.textContent='Tap again to delete';setTimeout(()=>{b.classList.remove('armed');b.textContent='Delete'},3000);return}
+  const gone=editing.id;
+  items=items.filter(i=>i.id!==gone);route.delete(gone);save();closeForm();
+  delProjectFiles(gone).then(refreshCounts);toast('Deleted');
+};
+
+// ---- offline address search, from the addresses built into the map
+const ABBR={st:'street',str:'street',ave:'avenue',av:'avenue',rd:'road',dr:'drive',cres:'crescent',cr:'crescent',crt:'court',ct:'court',
+  pl:'place',blvd:'boulevard',ln:'lane',cir:'circle',hwy:'highway',terr:'terrace',ter:'terrace',pkwy:'parkway',trl:'trail',tr:'trail',
+  hts:'heights',grv:'grove',w:'west',e:'east',n:'north',s:'south',bnd:'bend',lk:'lake',pt:'point',rdg:'ridge',mnr:'manor'};
+const norm=t=>t.toLowerCase().replace(/[.,#]/g,' ').replace(/\b(\d+)(st|nd|rd|th)\b/g,'$1').split(/\s+/).filter(Boolean).map(w=>ABBR[w]||w).join(' ');
+let addrIx=null;
+function offlineFind(q){
+  const A=mapData&&mapData.addr; if(!A)return [];
+  if(!addrIx){
+    const keys=A.streets.map(norm);addrIx=[];
+    for(let i=0;i<A.a.length;i+=4)addrIx.push({k:keys[A.a[i]],st:A.streets[A.a[i]],num:String(A.a[i+1]),lat:A.a[i+2]/1e5,lng:A.a[i+3]/1e5});
+  }
+  const m=q.split(',')[0].trim().match(/^(?:[a-z0-9]+\s*-\s*)?(\d+[a-z]?)\s+(.+)$/i);
+  if(!m)return [];
+  const num=m[1].toLowerCase(), st=norm(m[2]), n0=parseInt(num,10);
+  const sameStreet=addrIx.filter(r=>r.k===st), loose=sameStreet.length?sameStreet:addrIx.filter(r=>r.k.startsWith(st)||r.k.includes(st));
+  const exact=loose.filter(r=>r.num.toLowerCase().split(/[,;]/).map(x=>x.trim()).includes(num));
+  if(exact.length)return exact.slice(0,5).map(r=>({label:r.num+' '+r.st,lat:r.lat,lng:r.lng}));
+  // no exact match: closest number on the same street
+  const near=loose.map(r=>({r,d:Math.abs(parseInt(r.num,10)-n0)})).filter(x=>!isNaN(x.d)).sort((a,b)=>a.d-b.d).slice(0,3);
+  return near.map(({r})=>({label:'Closest: '+r.num+' '+r.st,lat:r.lat,lng:r.lng}));
+}
+function showGeo(list,note){
+  $('geo').innerHTML=(note?`<div class="hint">${esc(note)}</div>`:'')+list.map((d,i)=>`<button type="button" data-i="${i}">${esc(d.label)}</button>`).join('');
+  $('geo').querySelectorAll('button').forEach(b=>b.onclick=()=>{const d=list[+b.dataset.i];setDraft(d.lat,d.lng);$('geo').innerHTML=''});
+}
+
+// ---- online address search (OpenStreetMap Nominatim), for towns, acreages and anything not found offline
+let lastGeo=0;
+$('findBtn').onclick=async()=>{
+  let q=$('fAddr').value.trim(); if(!q){$('fAddr').focus();return}
+  const prov=$('fArea').value==='prov';
+  if(!prov){
+    const hits=offlineFind(q);
+    if(hits.length&&!hits[0].label.startsWith('Closest')&&hits.length===1){setDraft(hits[0].lat,hits[0].lng);$('geo').innerHTML='<div class="hint">Found on the built-in map.</div>';return}
+    if(hits.length){showGeo(hits,hits[0].label.startsWith('Closest')?'That exact number is not on the built-in map yet. Pick one of these, or Pick spot on map:':'');return}
+  }
+  if(!q.includes(','))q+=prov?', Saskatchewan':', Saskatoon, SK';
+  const box=prov?'-110.0,60.0,-101.3,49.0&bounded=1':'-107.3,52.5,-106.1,51.8';
+  const wait=1100-(Date.now()-lastGeo); if(wait>0)await new Promise(r=>setTimeout(r,wait));
+  lastGeo=Date.now();
+  $('geo').innerHTML='<div class="hint">Searching…</div>';
+  try{
+    const url='https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&countrycodes=ca&viewbox='+box+'&q='+encodeURIComponent(q);
+    const res=await fetch(url,{headers:{'Accept-Language':'en'}});
+    const data=await res.json();
+    if(!data.length){$('geo').innerHTML='<div class="hint">No match. Try adding the town, switch “Search in”, or use Pick spot on map (Satellite view helps for acreages).</div>';return}
+    showGeo(data.map(d=>({label:d.display_name,lat:+d.lat,lng:+d.lon})));
+    if(data.length===1){setDraft(+data[0].lat,+data[0].lon);$('geo').innerHTML=''}
+  }catch(err){$('geo').innerHTML='<div class="hint">Address search is unavailable right now. Use Pick spot on map.</div>'}
+};
+$('fAddr').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('findBtn').click()}});
+
+// ---- route, fit, export, import
+function dist(a,b){const dx=(a.lng-b.lng)*Math.cos(a.lat*Math.PI/180),dy=a.lat-b.lat;return dx*dx+dy*dy}
+$('routeBtn').onclick=()=>{
+  let stops=items.filter(i=>route.has(i.id)&&i.lat!=null);
+  if(!stops.length){toast('Those projects have no pins yet');return}
+  if(stops.length>10){toast('Google Maps takes 10 stops at a time: using the first 10');stops=stops.slice(0,10)}
+  const c=map.getCenter(); let cur={lat:c.lat,lng:c.lng}, order=[], left=[...stops];
+  while(left.length){left.sort((a,b)=>dist(cur,a)-dist(cur,b));cur=left.shift();order.push(cur)}
+  const dest=order.pop();
+  let url='https://www.google.com/maps/dir/?api=1&travelmode=driving&destination='+dest.lat+','+dest.lng;
+  if(order.length)url+='&waypoints='+order.map(s=>s.lat+','+s.lng).join('%7C');
+  const a=document.createElement('a');a.href=url;a.target='_blank';a.rel='noopener';document.body.appendChild(a);a.click();a.remove();
+};
+$('fitBtn').onclick=()=>{const pts=visible().filter(i=>i.lat!=null).map(i=>[i.lat,i.lng]);pts.length?map.fitBounds(pts,{padding:[40,40],maxZoom:16}):map.setView([52.1332,-106.67],12)};
+function downloadBlob(name,blob){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000)}
+function download(name,text,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500)}
+const stamp=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+$('expKml').onclick=()=>{
+  const x=s=>esc(s);
+  const pm=items.filter(i=>i.lat!=null).map(i=>`<Placemark><name>${x(i.name)}</name><description>${x([tOf(i.type)[1],sOf(i.status)[1],i.year,i.address,i.notes].filter(Boolean).join(' – '))}</description><Point><coordinates>${i.lng},${i.lat},0</coordinates></Point></Placemark>`).join('\n');
+  download('project-map-'+stamp()+'.kml',`<?xml version="1.0" encoding="UTF-8"?>\n<kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>Bluejetty projects</name>\n${pm}\n</Document></kml>`,'application/vnd.google-earth.kml+xml');
+};
+// ---- Save file / Open file: one zip, a folder per address
+const clean=t=>String(t||'').replace(/[\/\\:*?"<>|\x00-\x1f]+/g,' ').replace(/\s+/g,' ').trim().replace(/^\.+/,'').slice(0,80)||'Untitled';
+function info(it){
+  return ['Name: '+it.name,'Address: '+(it.address||''),'Town: '+(it.town||'Saskatoon'),'Type: '+tOf(it.type)[1],
+    'Photo status: '+sOf(it.status)[1],'Year: '+(it.year||''),'',it.notes||'','',
+    it.lat!=null?'Map: https://www.google.com/maps?q='+it.lat+','+it.lng:'No pin yet'].join('\r\n');
+}
+$('saveBtn').onclick=async()=>{
+  if(!window.JSZip){toast('Saving a zip needs internet the first time (for the zip tool)');return}
+  toast('Saving…');
+  const files=await allFiles().catch(()=>[]);
+  const z=new JSZip(), used=new Set(), out=[];
+  for(const it of items){
+    let dir=clean(it.town||'Saskatoon')+'/'+clean(it.address||('No address - '+it.name));
+    if(used.has(dir.toLowerCase()))dir+=' - '+clean(it.name);
+    let d2=dir,k=2;while(used.has(d2.toLowerCase()))d2=dir+' ('+(k++)+')';
+    dir=d2;used.add(dir.toLowerCase());
+    z.file(dir+'/info.txt',info(it));
+    const names=new Set(['info.txt']), list=[];
+    for(const f of files.filter(f=>f.project===it.id).sort((a,b)=>a.added-b.added)){
+      let nm=clean(f.name);
+      if(f.type==='image/jpeg'&&!/\.jpe?g$/i.test(nm))nm=nm.replace(/\.[a-z0-9]{2,5}$/i,'')+'.jpg';
+      if(f.type==='application/pdf'&&!/\.pdf$/i.test(nm))nm+='.pdf';
+      let n2=nm,j=2;while(names.has(n2.toLowerCase()))n2=nm.replace(/(\.[a-z0-9]+)?$/i,' ('+(j++)+')$1');
+      names.add(n2.toLowerCase());
+      z.file(dir+'/'+n2,f.blob);if(f.thumb)z.file('_map/thumbs/'+f.id+'.jpg',f.thumb);
+      list.push({id:f.id,path:dir+'/'+n2,name:f.name,type:f.type,added:f.added});
+    }
+    out.push({...it,folder:dir,files:list});
+  }
+  z.file('_map/map-data.json',JSON.stringify({app:'bluejetty-project-map',version:2,saved:new Date().toISOString(),settings,projects:out},null,1));
+  z.file('_map/README.txt','This folder belongs to the project map. Leave it as it is.\r\nYou can add photos or PDFs to any address folder: the map picks them up next time you open this file.');
+  const blob=await z.generateAsync({type:'blob',compression:'STORE'});
+  fileName=fileName||'PROJECTS.zip';
+  downloadBlob(fileName,blob);setDirty(false);
+  toast('Saved '+items.length+' projects to '+fileName);
+};
+async function clearFiles(){return reqP((await store('readwrite')).clear())}
+async function openZip(f){
+  const z=await JSZip.loadAsync(f);
+  const mf=z.file('_map/map-data.json');
+  if(!mf){ // older backup zip: add its projects and files to what is open
+    const data=JSON.parse(await z.file('projects.json').async('string'));
+    const meta=z.file('files.json')?JSON.parse(await z.file('files.json').async('string')):[];
+    let n=0;
+    for(const m of meta){const b=z.file('files/'+m.id);if(!b)continue;const t=z.file('thumbs/'+m.id);
+      await putFile({...m,blob:new Blob([await b.async('arraybuffer')],{type:m.type}),thumb:t?new Blob([await t.async('arraybuffer')],{type:'image/jpeg'}):null});n++}
+    mergeList(data);return 'Added '+data.length+' projects'+(n?' and '+n+' files':'');
+  }
+  const data=JSON.parse(await mf.async('string'));
+  await clearFiles();
+  const known=new Set(), list=[];let n=0;
+  for(const p of data.projects||[]){
+    const {files=[],folder,...it}=p;list.push(it);
+    for(const m of files){
+      known.add(m.path);const e=z.file(m.path);if(!e)continue;
+      const t=z.file('_map/thumbs/'+m.id+'.jpg');
+      const blob=new Blob([await e.async('arraybuffer')],{type:m.type});
+      let thumb=t?new Blob([await t.async('arraybuffer')],{type:'image/jpeg'}):null;
+      if(!thumb&&m.type.startsWith('image/'))try{thumb=await shrink(blob,320,0.8)}catch(err){}
+      await putFile({id:m.id,project:it.id,name:m.name,type:m.type,size:blob.size,added:m.added||Date.now(),blob,thumb});n++;
+    }
+    // photos or PDFs someone dropped into this address folder outside the map
+    if(folder)for(const e of Object.values(z.files)){
+      if(e.dir||known.has(e.name)||!e.name.startsWith(folder+'/')||e.name.slice(folder.length+1).includes('/'))continue;
+      const nm=e.name.slice(folder.length+1), isPdf=/\.pdf$/i.test(nm), isImg=/\.(jpe?g|png|webp|gif)$/i.test(nm);
+      if(!isPdf&&!isImg)continue;
+      const raw=new Blob([await e.async('arraybuffer')],{type:isPdf?'application/pdf':'image/'+(/png$/i.test(nm)?'png':/webp$/i.test(nm)?'webp':/gif$/i.test(nm)?'gif':'jpeg')});
+      let blob=raw,thumb=null,type=raw.type;
+      if(isImg)try{blob=await shrink(raw,2400,0.85);thumb=await shrink(raw,320,0.8);type='image/jpeg'}catch(err){}
+      await putFile({id:newId(),project:it.id,name:nm,type,size:blob.size,added:Date.now(),blob,thumb});n++;
+    }
+  }
+  applySettings(data.settings||PRESETS.drafting);
+  items=list;route.clear();fileName=f.name;save(false);setDirty(false);
+  return 'Opened '+list.length+' projects and '+n+' files';
+}
+function mergeList(data){
+  if(!Array.isArray(data))throw 0;
+  const byId=new Map(items.map(i=>[i.id,i]));
+  for(const d of data){if(d&&d.id&&d.name!==undefined)byId.set(d.id,d)}
+  items=[...byId.values()];save();
+}
+let openArmed=false;
+$('openBtn').onclick=()=>{
+  if(dirty&&items.length&&!openArmed){openArmed=true;$('openBtn').textContent='Unsaved! Tap again';$('openBtn').classList.add('danger','armed');
+    setTimeout(()=>{openArmed=false;$('openBtn').textContent='Open file';$('openBtn').classList.remove('danger','armed')},3500);return}
+  openArmed=false;$('openBtn').textContent='Open file';$('openBtn').classList.remove('danger','armed');
+  $('impFile').click();
+};
+$('impFile').onchange=async e=>{
+  const f=e.target.files[0]; if(!f)return;
+  if(detailId)hideDetail();
+  try{
+    let msg;
+    if(/\.zip$/i.test(f.name)){if(!window.JSZip)throw 'nozip';toast('Opening '+f.name+'…');msg=await openZip(f)}
+    else{const data=JSON.parse(await f.text());mergeList(data);msg='Added '+data.length+' projects'}
+    await refreshCounts();toast(msg);$('fitBtn').click();
+  }catch(err){toast(err==='nozip'?'Opening a zip needs internet the first time (for the zip tool)':'That file is not a project map file')}
+  e.target.value='';
+};
+
+// ---- photos and PDFs, kept in this browser (IndexedDB)
+function newId(){return 'p'+Date.now().toString(36)+Math.random().toString(36).slice(2,6)}
+let formPid=null, fileCount=new Map(), dbp=null;
+function fdb(){
+  if(!dbp)dbp=new Promise((res,rej)=>{const r=indexedDB.open('bj-project-map-files',1);
+    r.onupgradeneeded=()=>{const s=r.result.createObjectStore('files',{keyPath:'id'});s.createIndex('project','project')};
+    r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
+  return dbp;
+}
+const reqP=r=>new Promise((res,rej)=>{r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
+async function store(mode){return (await fdb()).transaction('files',mode).objectStore('files')}
+async function filesOf(pid){const l=await reqP((await store('readonly')).index('project').getAll(pid));return l.sort((a,b)=>a.added-b.added)}
+async function allFiles(){return reqP((await store('readonly')).getAll())}
+async function putFile(rec){return reqP((await store('readwrite')).put(rec))}
+async function delFile(id){return reqP((await store('readwrite')).delete(id))}
+async function delProjectFiles(pid){for(const f of await filesOf(pid))await delFile(f.id)}
+async function refreshCounts(){
+  try{
+    const st=await store('readonly'), m=new Map();
+    await new Promise((res,rej)=>{const r=st.index('project').openKeyCursor();r.onsuccess=()=>{const c=r.result;if(!c)return res();m.set(c.key,(m.get(c.key)||0)+1);c.continue()};r.onerror=()=>rej(r.error)});
+    fileCount=m;
+    let n=0;for(const v of m.values())n+=v;
+    let used='';try{const e=await navigator.storage.estimate();used=' · about '+((e.usage||0)/1e6).toFixed(1)+' MB used'}catch(e){}
+    $('storeInfo').textContent=n?n+' photo/PDF file'+(n>1?'s':'')+' stored'+used+'. Save file puts them all in the zip.':'';
+  }catch(e){$('storeInfo').textContent='Photo storage is not available in this browser.'}
+  render();
+}
+async function shrink(file,max,q){
+  const bmp=await createImageBitmap(file);
+  const s=Math.min(1,max/Math.max(bmp.width,bmp.height));
+  const c=document.createElement('canvas');c.width=Math.round(bmp.width*s);c.height=Math.round(bmp.height*s);
+  c.getContext('2d').drawImage(bmp,0,0,c.width,c.height);if(bmp.close)bmp.close();
+  return new Promise(r=>c.toBlob(r,'image/jpeg',q));
+}
+async function addFiles(list,pid=formPid){
+  if(!pid||!list.length)return;
+  const hintEl=pid===detailId&&$('form').hidden?$('dHint'):$('fileHint');
+  try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
+  let ok=0;
+  for(const f of list){
+    const isPdf=f.type==='application/pdf'||/\.pdf$/i.test(f.name), isImg=f.type.startsWith('image/');
+    if(!isPdf&&!isImg){toast(f.name+': only photos and PDFs');continue}
+    hintEl.textContent='Adding '+f.name+'…';
+    try{
+      let blob=f, thumb=null, type=isPdf?'application/pdf':f.type;
+      if(isImg){blob=await shrink(f,2400,0.85);thumb=await shrink(f,320,0.8);type='image/jpeg'}
+      await putFile({id:newId(),project:pid,name:f.name,type,size:blob.size,added:Date.now(),blob,thumb});ok++;
+    }catch(e){toast("Couldn't read "+f.name+(isImg?' (save it as JPG first)':''))}
+  }
+  hintEl.textContent=ok?ok+' added.':'';
+  if(ok)setDirty(true);
+  if(pid===formPid)await showFiles($('fFiles'),formPid,true);
+  if(pid===detailId)await fillDetailFiles();
+  refreshCounts();
+}
+$('addFilesBtn').onclick=()=>$('fileIn').click();
+$('fileIn').onchange=e=>{addFiles([...e.target.files]);e.target.value=''};
+$('form').addEventListener('dragover',e=>{e.preventDefault()});
+$('form').addEventListener('drop',e=>{e.preventDefault();addFiles([...e.dataTransfer.files])});
+const shownUrls=new WeakMap();
+async function showFiles(box,pid,editable){
+  (shownUrls.get(box)||[]).forEach(u=>URL.revokeObjectURL(u));
+  const urls=[];shownUrls.set(box,urls);
+  let files=[];try{files=await filesOf(pid)}catch(e){}
+  box.innerHTML='';
+  const imgs=files.filter(f=>f.type.startsWith('image/'));
+  const list=editable?files:files.slice(0,8);
+  for(const f of list){
+    const tile=document.createElement('div');tile.className='file';tile.tabIndex=0;tile.title=f.name;
+    if(f.type.startsWith('image/')){const im=document.createElement('img');const u=URL.createObjectURL(f.thumb||f.blob);urls.push(u);im.src=u;im.alt=f.name;tile.appendChild(im)}
+    else{const d=document.createElement('div');d.className='pdf';const b=document.createElement('b');b.textContent='PDF';d.append(b,document.createTextNode(f.name));tile.appendChild(d)}
+    tile.onclick=ev=>{if(ev.target.closest('.x'))return;openFile(f,imgs)};
+    tile.onkeydown=ev=>{if(ev.key==='Enter')openFile(f,imgs)};
+    if(editable){
+      const x=document.createElement('button');x.type='button';x.className='x';x.textContent='✕';x.title='Remove';
+      x.onclick=async()=>{if(!x.classList.contains('armed')){x.classList.add('armed');x.textContent='?';setTimeout(()=>{x.classList.remove('armed');x.textContent='✕'},2500);return}
+        await delFile(f.id);setDirty(true);showFiles(box,pid,true);refreshCounts()};
+      tile.appendChild(x);
+    }
+    box.appendChild(tile);
+  }
+  if(!editable&&files.length>list.length){const more=document.createElement('div');more.className='file';more.textContent='+'+(files.length-list.length)+' more';box.appendChild(more)}
+}
+// ---- New file and Categories
+let setMode=null;
+const panelHide=()=>[document.querySelector('.filters'),$('list'),document.querySelector('.tools'),$('addBtn').parentElement];
+function typesText(st){return st.types.map(t=>(t[2]||'')+' '+t[1]).join('\n')}
+function statusText(st){return st.statuses.map(x=>x[1]).join('\n')}
+function showColors(){const lines=$('cStatus').value.split('\n').map(x=>x.trim()).filter(Boolean);
+  $('cColors').innerHTML=lines.map((x,i)=>`<span><span class="dot" style="background:${COLORS[i%COLORS.length]}"></span>${esc(x)}</span>`).join('')}
+function openSet(mode){
+  if(detailId)hideDetail();if(!$('form').hidden)closeForm();
+  setMode=mode;panelHide().forEach(el=>el.hidden=true);$('setPanel').hidden=false;
+  $('newOnly').hidden=mode!=='new';
+  $('setH').textContent=mode==='new'?'New file':'Categories for '+(fileName||'this map');
+  $('setOk').textContent=mode==='new'?'Create file':'Save categories';
+  $('setWarn').textContent=mode==='new'&&dirty&&items.length?'You have unsaved changes in '+(fileName||'this map')+'. Press Save file first if you want to keep them.':'';
+  const st=mode==='new'?PRESETS[$('nPreset').value]:settings;
+  $('cTitle').value=st.title||'';$('cTypes').value=typesText(st);$('cStatus').value=statusText(st);showColors();
+  if(mode==='new'){$('nName').value='';$('nName').focus()}
+}
+function closeSet(){setMode=null;$('setPanel').hidden=true;panelHide().forEach(el=>el.hidden=false);render()}
+$('nPreset').onchange=()=>{const st=PRESETS[$('nPreset').value];$('cTitle').value=st.title;$('cTypes').value=typesText(st);$('cStatus').value=statusText(st);showColors()};
+$('cStatus').oninput=showColors;
+$('newBtn').onclick=()=>openSet('new');
+$('catBtn').onclick=()=>openSet('edit');
+$('setBack').onclick=$('setCancel').onclick=closeSet;
+const slug=t=>t.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'x';
+function readSet(old){
+  // keep each line's old key by position, so renaming a type does not orphan its places
+  const keyed=(lines,prev)=>{const used=new Set();return lines.map((l,i)=>{let k=prev[i]?prev[i][0]:slug(l.name);while(used.has(k))k+='2';used.add(k);return [k,l.name,l.code]})};
+  const tl=$('cTypes').value.split('\n').map(x=>x.trim()).filter(Boolean).map(x=>{const m=x.match(/^(\S{1,2})\s+(.+)$/);return m?{code:m[1],name:m[2]}:{code:x[0].toUpperCase(),name:x}});
+  const sl=$('cStatus').value.split('\n').map(x=>x.trim()).filter(Boolean).map(x=>({name:x}));
+  if(!tl.length||!sl.length)return null;
+  return {title:$('cTitle').value.trim()||'My map',types:keyed(tl,old?old.types:[]),statuses:keyed(sl,old?old.statuses:[]).map(x=>[x[0],x[1]])};
+}
+$('setOk').onclick=async()=>{
+  if(setMode==='new'){
+    const st=readSet(null);if(!st){toast('Add at least one type and one status');return}
+    let nm=clean($('nName').value)||'NEW';if(!/\.zip$/i.test(nm))nm+='.zip';
+    await clearFiles().catch(()=>{});items=[];route.clear();fileName=nm;
+    applySettings(st);save(false);setDirty(true);closeSet();await refreshCounts();
+    toast('New file '+nm+' – press Save file to keep it');
+  }else{
+    const st=readSet(settings);if(!st){toast('Add at least one type and one status');return}
+    applySettings(st);setDirty(true);closeSet();toast('Categories updated');
+  }
+};
+
+// ---- project page: details, photo gallery and PDFs for one project
+let detailId=null;
+const sideParts=()=>[document.querySelector('.filters'),$('list'),document.querySelector('.tools'),$('addBtn').parentElement];
+function showDetail(id){
+  const it=items.find(i=>i.id===id); if(!it)return;
+  if(!$('form').hidden)closeForm();
+  detailId=id;
+  sideParts().forEach(el=>el.hidden=true);$('detail').hidden=false;
+  $('dName').textContent=it.name;
+  $('dMeta').textContent=[tOf(it.type)[1],sOf(it.status)[1],it.year].filter(Boolean).join(' · ');
+  $('dAddr').textContent=it.address||'';
+  $('dNotes').textContent=it.notes||'';$('dNotes').hidden=!it.notes;
+  const pinned=it.lat!=null;
+  $('dDir').hidden=$('dSv').hidden=!pinned;
+  if(pinned){$('dDir').href=gmaps(it);$('dSv').href=sview(it)}
+  $('dHint').textContent='';
+  drawMarkers();
+  fillDetailFiles();
+}
+function hideDetail(){
+  detailId=null;$('detail').hidden=true;sideParts().forEach(el=>el.hidden=false);
+  if($('form').hidden)$('addBtn').parentElement.hidden=false;
+  render();
+}
+async function fillDetailFiles(){
+  const pid=detailId; if(!pid)return;
+  let files=[];try{files=await filesOf(pid)}catch(e){}
+  if(pid!==detailId)return;
+  const imgs=files.filter(f=>f.type.startsWith('image/')), pdfs=files.filter(f=>!f.type.startsWith('image/'));
+  const box=$('dPhotos');(shownUrls.get(box)||[]).forEach(u=>URL.revokeObjectURL(u));const urls=[];shownUrls.set(box,urls);
+  box.innerHTML='';
+  for(const f of imgs){
+    const t=document.createElement('button');t.type='button';t.className='file';t.title=f.name;
+    const im=document.createElement('img');const u=URL.createObjectURL(f.thumb||f.blob);urls.push(u);im.src=u;im.alt=f.name;t.appendChild(im);
+    t.onclick=()=>openFile(f,imgs);box.appendChild(t);
+  }
+  $('dPdfs').innerHTML='';
+  for(const f of pdfs){
+    const r=document.createElement('div');r.className='pdfrow';r.tabIndex=0;
+    const b=document.createElement('b');b.textContent='PDF';const n=document.createElement('span');n.textContent=f.name;
+    r.append(b,n);r.onclick=()=>openFile(f,imgs);r.onkeydown=e=>{if(e.key==='Enter')openFile(f,imgs)};
+    $('dPdfs').appendChild(r);
+  }
+  $('dPhotosH').textContent=imgs.length?'Photos ('+imgs.length+')':'Photos';
+  $('dPhotosWrap').hidden=!imgs.length;$('dPdfsWrap').hidden=!pdfs.length;$('dEmpty').hidden=!!files.length;
+}
+$('backBtn').onclick=hideDetail;
+$('dEdit').onclick=()=>{const it=items.find(i=>i.id===detailId);hideDetail();openForm(it)};
+const dIn=document.createElement('input');dIn.type='file';dIn.multiple=true;dIn.accept='image/*,application/pdf,.pdf';dIn.hidden=true;document.body.appendChild(dIn);
+$('dAdd').onclick=()=>dIn.click();
+dIn.onchange=e=>{addFiles([...e.target.files],detailId);e.target.value=''};
+$('detail').addEventListener('dragover',e=>e.preventDefault());
+$('detail').addEventListener('drop',e=>{e.preventDefault();addFiles([...e.dataTransfer.files],detailId)});
+
+let vList=[], vIdx=0, vUrl=null;
+function openFile(f,imgs){
+  if(f.type==='application/pdf'){const a=document.createElement('a');a.href=URL.createObjectURL(f.blob);a.target='_blank';a.rel='noopener';document.body.appendChild(a);a.click();setTimeout(()=>a.remove(),1000);return}
+  vList=imgs;vIdx=Math.max(0,imgs.findIndex(i=>i.id===f.id));showV();$('viewer').hidden=false;
+}
+function showV(){if(vUrl)URL.revokeObjectURL(vUrl);const f=vList[vIdx];vUrl=URL.createObjectURL(f.blob);$('vImg').src=vUrl;$('vCap').textContent=(vIdx+1)+' of '+vList.length+' · '+f.name;$('vPrev').disabled=$('vNext').disabled=vList.length<2}
+$('vPrev').onclick=()=>{vIdx=(vIdx-1+vList.length)%vList.length;showV()};
+$('vNext').onclick=()=>{vIdx=(vIdx+1)%vList.length;showV()};
+$('vClose').onclick=()=>{$('viewer').hidden=true};
+document.addEventListener('keydown',e=>{if($('viewer').hidden)return;if(e.key==='Escape')$('vClose').click();if(e.key==='ArrowLeft')$('vPrev').click();if(e.key==='ArrowRight')$('vNext').click()});
+
+render();
+setDirty(dirty);
+refreshCounts();
+if(items.some(i=>i.lat!=null))$('fitBtn').click();
+}
+</script>
+</body>
+</html>
