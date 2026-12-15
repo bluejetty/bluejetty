@@ -298,13 +298,13 @@ function setDirty(v){
   $('saved').textContent=v?'Unsaved changes: press Save file':(fileName?'Saved to file':'');
 }
 function save(markDirty=true){
-  try{localStorage.setItem(KEY,JSON.stringify(items))}catch(e){toast('This browser could not keep a copy: press Save file')}
+  try{localStorage.setItem(KEY,JSON.stringify(items))}catch(e){if(!save.warned){save.warned=1;toast('This browser could not keep a copy: press Save file before closing')}}
   if(markDirty)setDirty(true);
 }
 function toast(msg){const t=document.createElement('div');t.className='toast';t.textContent=msg;document.body.appendChild(t);setTimeout(()=>t.remove(),2600)}
 
 // ---- map
-const map=L.map('map',{zoomControl:true,maxZoom:20}).setView([52.1332,-106.6700],12);
+const map=L.map('map',{zoomControl:true,maxZoom:20,zoomSnap:0.25,zoomDelta:0.25,wheelPxPerZoomLevel:240}).setView([52.1332,-106.6700],12);
 let mapData=null;
 try{mapData=JSON.parse(document.getElementById('bjmapdata').textContent)}catch(e){}
 window.projectMap=map;
@@ -572,7 +572,7 @@ $('saveBtn').onclick=async()=>{
   downloadBlob(fileName,blob);setDirty(false);
   toast('Saved '+items.length+' projects to '+fileName);
 };
-async function clearFiles(){return reqP((await store('readwrite')).clear())}
+async function clearFiles(){if(!(await idbOK)){mem.clear();return}return reqP((await store('readwrite')).clear())}
 async function openZip(f){
   const z=await JSZip.loadAsync(f);
   const mf=z.file('_map/map-data.json');
@@ -648,20 +648,31 @@ function fdb(){
 }
 const reqP=r=>new Promise((res,rej)=>{r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
 async function store(mode){return (await fdb()).transaction('files',mode).objectStore('files')}
-async function filesOf(pid){const l=await reqP((await store('readonly')).index('project').getAll(pid));return l.sort((a,b)=>a.added-b.added)}
-async function allFiles(){return reqP((await store('readonly')).getAll())}
-async function putFile(rec){return reqP((await store('readwrite')).put(rec))}
-async function delFile(id){return reqP((await store('readwrite')).delete(id))}
+// if the browser blocks site storage, photos and PDFs are kept in memory while the page is open
+let mem=null, memWhy='';
+const idbOK=fdb().then(async d=>{await reqP(d.transaction('files').objectStore('files').count());return true})
+  .catch(e=>{mem=new Map();memWhy=(e&&(e.name||e.message))||'blocked';return false});
+async function filesOf(pid){
+  const l=(await idbOK)?await reqP((await store('readonly')).index('project').getAll(pid)):[...mem.values()].filter(f=>f.project===pid);
+  return l.sort((a,b)=>a.added-b.added);
+}
+async function allFiles(){return (await idbOK)?reqP((await store('readonly')).getAll()):[...mem.values()]}
+async function putFile(rec){if(!(await idbOK)){mem.set(rec.id,rec);return}return reqP((await store('readwrite')).put(rec))}
+async function delFile(id){if(!(await idbOK)){mem.delete(id);return}return reqP((await store('readwrite')).delete(id))}
 async function delProjectFiles(pid){for(const f of await filesOf(pid))await delFile(f.id)}
 async function refreshCounts(){
   try{
-    const st=await store('readonly'), m=new Map();
-    await new Promise((res,rej)=>{const r=st.index('project').openKeyCursor();r.onsuccess=()=>{const c=r.result;if(!c)return res();m.set(c.key,(m.get(c.key)||0)+1);c.continue()};r.onerror=()=>rej(r.error)});
+    const m=new Map();
+    if(await idbOK){const st=await store('readonly');
+      await new Promise((res,rej)=>{const r=st.index('project').openKeyCursor();r.onsuccess=()=>{const c=r.result;if(!c)return res();m.set(c.key,(m.get(c.key)||0)+1);c.continue()};r.onerror=()=>rej(r.error)})}
+    else for(const f of mem.values())m.set(f.project,(m.get(f.project)||0)+1);
     fileCount=m;
     let n=0;for(const v of m.values())n+=v;
     let used='';try{const e=await navigator.storage.estimate();used=' · about '+((e.usage||0)/1e6).toFixed(1)+' MB used'}catch(e){}
-    $('storeInfo').textContent=n?n+' photo/PDF file'+(n>1?'s':'')+' stored'+used+'. Save file puts them all in the zip.':'';
-  }catch(e){$('storeInfo').textContent='Photo storage is not available in this browser.'}
+    $('storeInfo').textContent=(await idbOK)
+      ?(n?n+' photo/PDF file'+(n>1?'s':'')+' stored'+used+'. Save file puts them all in the zip.':'')
+      :'This browser is blocking site storage ('+memWhy+'), so photos and PDFs are only kept while this page is open. Everything still works: press Save file before closing. (In Brave: allow cookies/site data for this site to have it remembered.)';
+  }catch(e){$('storeInfo').textContent='Photo storage problem: '+((e&&e.name)||e)+'. Press Save file before closing.'}
   render();
 }
 async function shrink(file,max,q){
