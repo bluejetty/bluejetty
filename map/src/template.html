@@ -52,6 +52,7 @@ li.item input{width:auto;margin-top:3px;flex:none;width:18px;height:18px}
 .it-name{font-weight:700}
 .it-sub{font-size:12px;color:var(--mute)}
 .empty{padding:24px 16px;color:var(--mute);text-align:center}
+li.group{padding:10px 16px 6px;font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--mute);background:#f3f5f8;border-top:1px solid var(--line)}
 .empty b{color:var(--ink);display:block;font-size:16px;margin-bottom:6px}
 .tools{border-top:1px solid var(--line);display:grid;gap:8px}
 .pin{width:30px;height:30px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:var(--c);border:2px solid #fff;box-shadow:0 2px 5px rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center}
@@ -413,10 +414,13 @@ function render(){
   }else if(!v.length){
     $('list').innerHTML='<li class="empty">Nothing matches the search.</li>';
   }else{
-    $('list').innerHTML=v.map(it=>`<li class="item${route.has(it.id)?' sel':''}" data-id="${esc(it.id)}">
+    // projects with no location go in their own section at the bottom
+    const row=it=>`<li class="item${route.has(it.id)?' sel':''}" data-id="${esc(it.id)}">
       <input type="checkbox" title="Add to route" ${route.has(it.id)?'checked':''}>
       <span class="badge" style="background:${fill(it,90)}">${tOf(it.type)[2]}</span>
-      <span><span class="it-name">${esc(it.name)}${it.star?' <span class="star-s">★</span>':''}</span><br><span class="it-sub">${esc(it.address||'No address')}${it.lat==null?' · no pin':''}${fileCount.get(it.id)?' · '+fileCount.get(it.id)+' file'+(fileCount.get(it.id)>1?'s':''):''}</span></span></li>`).join('');
+      <span><span class="it-name">${esc(it.name)}${it.star?' <span class="star-s">★</span>':''}</span><br><span class="it-sub">${esc(it.address||'No address')}${it.lat==null?' · no pin':''}${fileCount.get(it.id)?' · '+fileCount.get(it.id)+' file'+(fileCount.get(it.id)>1?'s':''):''}</span></span></li>`;
+    const pinned=v.filter(i=>i.lat!=null), loose=v.filter(i=>i.lat==null);
+    $('list').innerHTML=pinned.map(row).join('')+(loose.length?`<li class="group">No location yet · ${loose.length}</li>`+loose.map(row).join(''):'');
   }
   const n=route.size;
   $('routeBtn').disabled=!n;

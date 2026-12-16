@@ -78,6 +78,7 @@ to that colour (`status[3]`): `''` leaves it, `'half'` paints half the pin in th
 The Categories editor carries those colours along by line position, so renaming keeps them.
 A project with `star: true` (the edit form's "Marketing pick" box) gets a gold star on its pin and in
 the list, and the status filter has a "★ Marketing picks" option. It works on unpinned projects too.
+Projects with no pin are listed last, under a "No location yet" heading.
 
 ## Known and unfinished
 
