@@ -67,6 +67,9 @@ li.item input{width:auto;margin-top:3px;flex:none;width:18px;height:18px}
 .bj-place-1{font-size:13px}
 .bj-place-3{font-weight:400;font-size:11px}
 .leaflet-container{background:#f5f3ee}
+/* hide hairline gaps between map squares at in-between zooms: overlap neighbours by a pixel */
+.leaflet-tile-container .leaflet-tile{width:257px!important;height:257px!important}
+.leaflet-container img.leaflet-tile{mix-blend-mode:normal}
 .files{display:grid;grid-template-columns:repeat(auto-fill,minmax(70px,1fr));gap:6px;margin-top:4px}
 .file{position:relative;aspect-ratio:1;border:1px solid var(--line);border-radius:7px;overflow:hidden;background:#eef2f7;display:flex;align-items:center;justify-content:center;font-size:11px;text-align:center;color:var(--mute);cursor:pointer;padding:0}
 .file img{width:100%;height:100%;object-fit:cover;display:block}
@@ -272,9 +275,9 @@ const PW_HASH='__PW_HASH__';
     g.hidden=true;
   });
 })();
-const COLORS=['#e0533d','#2e9e5b','#8a94a6','#2f7de1','#f08c00','#8e44ad','#0ca678','#c2255c'];
+const COLORS=['#e0533d','#2e9e5b','#8a94a6','#e8b400','#2f7de1','#f08c00','#8e44ad','#0ca678','#c2255c'];
 const PRESETS={
-  drafting:{title:'Project map',types:[['house','House','H'],['garage','Garage','G'],['basement','Basement suite','B'],['reno','Addition / reno','R'],['multi','Condo / multi-family','M'],['care','Care home / seniors','C'],['commercial','Commercial','X'],['other','Other','O']],statuses:[['need','Need photo'],['done','Photographed'],['skip','Not needed']]},
+  drafting:{title:'Project map',types:[['house','House','H'],['garage','Garage','G'],['basement','Basement suite','B'],['reno','Addition / reno','R'],['multi','Condo / multi-family','M'],['care','Care home / seniors','C'],['commercial','Commercial','X'],['other','Other','O']],statuses:[['need','Need photo'],['done','Photographed'],['skip','Not needed'],['check','Not sure it is mine']]},
   tourist:{title:'Tourist map',types:[['attraction','Attraction','A'],['food','Restaurant / café','R'],['shop','Shop','S'],['hotel','Hotel','H'],['park','Park / outdoors','P'],['venue','Event venue','E'],['advertiser','Advertiser','$'],['other','Other','O']],statuses:[['idea','Idea'],['confirmed','Confirmed'],['onmap','On the map']]},
   realestate:{title:'Listings',types:[['house','House','H'],['condo','Condo','C'],['town','Townhouse','T'],['acreage','Acreage','A'],['lot','Lot / land','L'],['commercial','Commercial','X'],['other','Other','O']],statuses:[['soon','Coming soon'],['active','Active'],['conditional','Conditionally sold'],['sold','Sold']]},
   blank:{title:'My map',types:[['place','Place','P'],['other','Other','O']],statuses:[['todo','To do'],['done','Done']]}
