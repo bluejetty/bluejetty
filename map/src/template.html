@@ -57,6 +57,11 @@ li.item input{width:auto;margin-top:3px;flex:none;width:18px;height:18px}
 .pin{width:30px;height:30px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:var(--c);border:2px solid #fff;box-shadow:0 2px 5px rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center}
 .pin span{transform:rotate(45deg);color:#fff;font:700 12px Arial,sans-serif}
 .pin.hl{outline:3px solid #ffd43b}
+.pinwrap{position:relative;width:30px;height:30px}
+.star{position:absolute;top:-8px;right:-8px;font:18px/1 Arial,sans-serif;color:#f5b301;text-shadow:0 0 2px #fff,0 0 2px #fff,0 1px 3px rgba(0,0,0,.45);pointer-events:none}
+.star-s{color:#f5b301}
+.chk{display:flex;align-items:center;gap:8px;margin-top:10px;font-weight:400}
+.chk input{width:auto;margin:0}
 .leaflet-popup-content{font:14px/1.4 Arial,sans-serif;margin:12px 14px}
 .pop h3{margin:0 0 2px;font-size:15px}
 .pop p{margin:4px 0}
@@ -142,8 +147,9 @@ li.item input{width:auto;margin-top:3px;flex:none;width:18px;height:18px}
       <input id="fName" placeholder="e.g. Aqua Terra condos" required>
       <div class="row">
         <div><label for="fType">Type</label><select id="fType"></select></div>
-        <div><label for="fStatus">Photo</label><select id="fStatus"></select></div>
+        <div><label for="fStatus">Status</label><select id="fStatus"></select></div>
       </div>
+      <label class="chk"><input type="checkbox" id="fStar"> <span class="star-s">★</span> Marketing pick (shows a star)</label>
       <label for="fAddr">Address</label>
       <div class="row">
         <input id="fAddr" placeholder="e.g. 419 Nelson Road">
@@ -344,13 +350,13 @@ let draftMarker=null;
 
 function icon(it,hl){
   const c=fill(it,135), letter=tOf(it.type)[2];
-  return L.divIcon({className:'',html:`<div class="pin${hl?' hl':''}" style="--c:${c}"><span>${letter}</span></div>`,iconSize:[30,30],iconAnchor:[15,30],popupAnchor:[0,-28]});
+  return L.divIcon({className:'',html:`<div class="pinwrap"><div class="pin${hl?' hl':''}" style="--c:${c}"><span>${letter}</span></div>${it.star?'<b class="star">★</b>':''}</div>`,iconSize:[30,30],iconAnchor:[15,30],popupAnchor:[0,-28]});
 }
 function gmaps(it){return 'https://www.google.com/maps/dir/?api=1&destination='+it.lat+','+it.lng+'&travelmode=driving'}
 function sview(it){return 'https://www.google.com/maps/@?api=1&map_action=pano&viewpoint='+it.lat+','+it.lng}
 function popup(it){
   return `<div class="pop"><h3>${esc(it.name)}</h3>
-  <p>${esc(tOf(it.type)[1])} · ${esc(sOf(it.status)[1])}${it.year?' · '+esc(it.year):''}</p>
+  <p>${it.star?'<span class="star-s">★</span> ':''}${esc(tOf(it.type)[1])} · ${esc(sOf(it.status)[1])}${it.year?' · '+esc(it.year):''}</p>
   ${it.address?`<p>${esc(it.address)}</p>`:''}${it.notes?`<p style="color:#5b6779">${esc(it.notes)}</p>`:''}
   <div class="row"><a class="btn" href="${gmaps(it)}" target="_blank" rel="noopener">Directions</a>
   <a class="btn" href="${sview(it)}" target="_blank" rel="noopener">Street View</a>
@@ -385,9 +391,10 @@ function applySettings(st,persist=true){
   for(const id of ['fType','ft','fStatus','fs']){const el=$(id);while(el.options.length>(id==='ft'||id==='fs'?1:0))el.remove(el.options.length-1)}
   for(const [v,l] of TYPES){$('fType').add(new Option(l,v));$('ft').add(new Option(l,v))}
   for(const [v,l] of STATUS){$('fStatus').add(new Option(l,v));$('fs').add(new Option(l,v))}
+  $('fs').add(new Option('★ Marketing picks','__star'));
   $('legend').innerHTML=BYTYPE
-    ?TYPES.map(t=>`<span><span class="dot" style="background:${t[3]}"></span>${esc(t[1])}</span>`).join('')+STATUS.filter(x=>x[3]).map(x=>`<span><span class="dot" style="background:${dot(x[2],x[3])}"></span>${esc(x[1])}</span>`).join('')
-    :STATUS.map(x=>`<span><span class="dot" style="background:${x[2]}"></span>${esc(x[1])}</span>`).join('')+'<span>Letter = type</span>';
+    ?TYPES.map(t=>`<span><span class="dot" style="background:${t[3]}"></span>${esc(t[1])}</span>`).join('')+STATUS.filter(x=>x[3]).map(x=>`<span><span class="dot" style="background:${dot(x[2],x[3])}"></span>${esc(x[1])}</span>`).join('')+'<span><span class="star-s">★</span> Marketing pick</span>'
+    :STATUS.map(x=>`<span><span class="dot" style="background:${x[2]}"></span>${esc(x[1])}</span>`).join('')+'<span><span class="star-s">★</span> Marketing pick</span><span>Letter = type</span>';
   $('title').textContent=settings.title||'Project map';document.title=settings.title||'Project map';
   if(persist)try{localStorage.setItem(KEY+'-settings',JSON.stringify(settings))}catch(e){}
 }
@@ -396,7 +403,7 @@ applySettings(savedSettings,false);
 
 function visible(){
   const q=$('q').value.trim().toLowerCase(), ft=$('ft').value, fs=$('fs').value;
-  return items.filter(it=>(!ft||it.type===ft)&&(!fs||it.status===fs)&&(!q||[it.name,it.address,it.notes,it.year].join(' ').toLowerCase().includes(q)));
+  return items.filter(it=>(!ft||it.type===ft)&&(!fs||(fs==='__star'?!!it.star:it.status===fs))&&(!q||[it.name,it.address,it.notes,it.year].join(' ').toLowerCase().includes(q)));
 }
 function render(){
   const v=visible();
@@ -409,7 +416,7 @@ function render(){
     $('list').innerHTML=v.map(it=>`<li class="item${route.has(it.id)?' sel':''}" data-id="${esc(it.id)}">
       <input type="checkbox" title="Add to route" ${route.has(it.id)?'checked':''}>
       <span class="badge" style="background:${fill(it,90)}">${tOf(it.type)[2]}</span>
-      <span><span class="it-name">${esc(it.name)}</span><br><span class="it-sub">${esc(it.address||'No address')}${it.lat==null?' · no pin':''}${fileCount.get(it.id)?' · '+fileCount.get(it.id)+' file'+(fileCount.get(it.id)>1?'s':''):''}</span></span></li>`).join('');
+      <span><span class="it-name">${esc(it.name)}${it.star?' <span class="star-s">★</span>':''}</span><br><span class="it-sub">${esc(it.address||'No address')}${it.lat==null?' · no pin':''}${fileCount.get(it.id)?' · '+fileCount.get(it.id)+' file'+(fileCount.get(it.id)>1?'s':''):''}</span></span></li>`).join('');
   }
   const n=route.size;
   $('routeBtn').disabled=!n;
@@ -443,7 +450,7 @@ function openForm(it){
   $('form').hidden=false;$('addBtn').hidden=true;
   $('formTitle').textContent=it?'Edit project':'New project';
   $('fName').value=it?.name||'';$('fType').value=it?tOf(it.type)[0]:TYPES[0][0];$('fStatus').value=it?sOf(it.status)[0]:STATUS[0][0];
-  $('fAddr').value=it?.address||'';$('fTown').value=it?.town||'';$('fYear').value=it?.year||'';$('fNotes').value=it?.notes||'';
+  $('fAddr').value=it?.address||'';$('fTown').value=it?.town||'';$('fYear').value=it?.year||'';$('fStar').checked=!!it?.star;$('fNotes').value=it?.notes||'';
   $('geo').innerHTML='';clearDraft();
   $('pinHint').textContent='No pin yet: use Find, or Pick spot on map.';
   if(it&&it.lat!=null){markers.get(it.id)?.remove();setDraft(it.lat,it.lng)}
@@ -465,6 +472,7 @@ $('form').addEventListener('submit',e=>{
     address:$('fAddr').value.trim(),town:$('fTown').value.trim()||'Saskatoon',year:$('fYear').value.trim(),notes:$('fNotes').value.trim(),
     lat:draftLL?+draftLL.lat.toFixed(6):null,lng:draftLL?+draftLL.lng.toFixed(6):null,
     created:editing?.created||Date.now()};
+  if($('fStar').checked)rec.star=true;
   if(editing)items=items.map(i=>i.id===rec.id?rec:i);else items.push(rec);
   save();closeForm();toast(rec.lat==null?'Saved, but it has no pin yet':'Saved');
 });
@@ -555,7 +563,7 @@ $('expKml').onclick=()=>{
 const clean=t=>String(t||'').replace(/[\/\\:*?"<>|\x00-\x1f]+/g,' ').replace(/\s+/g,' ').trim().replace(/^\.+/,'').slice(0,80)||'Untitled';
 function info(it){
   return ['Name: '+it.name,'Address: '+(it.address||''),'Town: '+(it.town||'Saskatoon'),'Type: '+tOf(it.type)[1],
-    'Status: '+sOf(it.status)[1],'Year: '+(it.year||''),'',it.notes||'','',
+    'Status: '+sOf(it.status)[1],'Year: '+(it.year||''),...(it.star?['Marketing pick: yes']:[]),'',it.notes||'','',
     it.lat!=null?'Map: https://www.google.com/maps?q='+it.lat+','+it.lng:'No pin yet'].join('\r\n');
 }
 $('saveBtn').onclick=async()=>{
@@ -808,7 +816,7 @@ function showDetail(id){
   detailId=id;
   sideParts().forEach(el=>el.hidden=true);$('detail').hidden=false;
   $('dName').textContent=it.name;
-  $('dMeta').textContent=[tOf(it.type)[1],sOf(it.status)[1],it.year].filter(Boolean).join(' · ');
+  $('dMeta').textContent=[it.star?'★ Marketing pick':'',tOf(it.type)[1],sOf(it.status)[1],it.year].filter(Boolean).join(' · ');
   $('dAddr').textContent=it.address||'';
   $('dNotes').textContent=it.notes||'';$('dNotes').hidden=!it.notes;
   const pinned=it.lat!=null;

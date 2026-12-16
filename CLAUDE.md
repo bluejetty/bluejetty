@@ -76,6 +76,8 @@ By default a pin is its **status** colour, assigned by position from `COLORS`. A
 to that colour (`status[3]`): `''` leaves it, `'half'` paints half the pin in the status colour
 (the owner's grey "Not a showcase"), `'full'` replaces it (yellow "Not sure it is mine").
 The Categories editor carries those colours along by line position, so renaming keeps them.
+A project with `star: true` (the edit form's "Marketing pick" box) gets a gold star on its pin and in
+the list, and the status filter has a "★ Marketing picks" option. It works on unpinned projects too.
 
 ## Known and unfinished
 
