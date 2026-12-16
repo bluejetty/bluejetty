@@ -223,7 +223,7 @@ li.item input{width:auto;margin-top:3px;flex:none;width:18px;height:18px}
       <input id="q" placeholder="Search name, address or notes">
       <div class="row">
         <select id="ft"><option value="">All types</option></select>
-        <select id="fs"><option value="">Any photo status</option></select>
+        <select id="fs"><option value="">Any status</option></select>
       </div>
       <div class="legend" id="legend"></div>
     </div>
@@ -282,7 +282,17 @@ const PRESETS={
   realestate:{title:'Listings',types:[['house','House','H'],['condo','Condo','C'],['town','Townhouse','T'],['acreage','Acreage','A'],['lot','Lot / land','L'],['commercial','Commercial','X'],['other','Other','O']],statuses:[['soon','Coming soon'],['active','Active'],['conditional','Conditionally sold'],['sold','Sold']]},
   blank:{title:'My map',types:[['place','Place','P'],['other','Other','O']],statuses:[['todo','To do'],['done','Done']]}
 };
-let TYPES=[], STATUS=[], T={}, S={}, settings=null;
+let TYPES=[], STATUS=[], T={}, S={}, settings=null, BYTYPE=false;
+// Pin colour. Normally the status colour. A file whose settings say colorBy:'type'
+// colours pins by type instead (type[3]), and each status then says what it does
+// to that colour (status[3]): '' leaves it, 'half' paints half the pin in the
+// status colour, 'full' replaces it.
+function fill(it,deg){
+  const s=sOf(it.status);if(!BYTYPE||s[3]==='full')return s[2];
+  const tc=tOf(it.type)[3];
+  return s[3]==='half'?`linear-gradient(${deg}deg,${s[2]} 50%,${tc} 50%)`:tc;
+}
+function dot(c,mode,tc){return mode==='half'?`linear-gradient(90deg,${c} 50%,${tc||'#cfd6df'} 50%)`:c}
 const tOf=k=>T[k]||TYPES[TYPES.length-1]||['other','Other','O'];
 const sOf=k=>S[k]||STATUS[0]||['todo','To do',COLORS[0]];
 const $=id=>document.getElementById(id);
@@ -333,7 +343,7 @@ const markers=new Map();
 let draftMarker=null;
 
 function icon(it,hl){
-  const c=sOf(it.status)[2], letter=tOf(it.type)[2];
+  const c=fill(it,135), letter=tOf(it.type)[2];
   return L.divIcon({className:'',html:`<div class="pin${hl?' hl':''}" style="--c:${c}"><span>${letter}</span></div>`,iconSize:[30,30],iconAnchor:[15,30],popupAnchor:[0,-28]});
 }
 function gmaps(it){return 'https://www.google.com/maps/dir/?api=1&destination='+it.lat+','+it.lng+'&travelmode=driving'}
@@ -368,13 +378,16 @@ map.on('click',e=>{if(picking){setDraft(e.latlng.lat,e.latlng.lng);setPicking(fa
 // ---- list and filters
 function applySettings(st,persist=true){
   settings=JSON.parse(JSON.stringify(st&&st.types&&st.statuses?st:PRESETS.drafting));
-  TYPES=settings.types.map(t=>[t[0],t[1],String(t[2]||t[1][0]||'?').slice(0,2)]);
-  STATUS=settings.statuses.map((x,i)=>[x[0],x[1],COLORS[i%COLORS.length]]);
+  BYTYPE=settings.colorBy==='type';
+  TYPES=settings.types.map((t,i)=>[t[0],t[1],String(t[2]||t[1][0]||'?').slice(0,2),t[3]||COLORS[i%COLORS.length]]);
+  STATUS=settings.statuses.map((x,i)=>[x[0],x[1],x[2]||COLORS[i%COLORS.length],BYTYPE?(x[3]||''):'full']);
   T=Object.fromEntries(TYPES.map(t=>[t[0],t]));S=Object.fromEntries(STATUS.map(x=>[x[0],x]));
   for(const id of ['fType','ft','fStatus','fs']){const el=$(id);while(el.options.length>(id==='ft'||id==='fs'?1:0))el.remove(el.options.length-1)}
   for(const [v,l] of TYPES){$('fType').add(new Option(l,v));$('ft').add(new Option(l,v))}
   for(const [v,l] of STATUS){$('fStatus').add(new Option(l,v));$('fs').add(new Option(l,v))}
-  $('legend').innerHTML=STATUS.map(x=>`<span><span class="dot" style="background:${x[2]}"></span>${esc(x[1])}</span>`).join('')+'<span>Letter = type</span>';
+  $('legend').innerHTML=BYTYPE
+    ?TYPES.map(t=>`<span><span class="dot" style="background:${t[3]}"></span>${esc(t[1])}</span>`).join('')+STATUS.filter(x=>x[3]).map(x=>`<span><span class="dot" style="background:${dot(x[2],x[3])}"></span>${esc(x[1])}</span>`).join('')
+    :STATUS.map(x=>`<span><span class="dot" style="background:${x[2]}"></span>${esc(x[1])}</span>`).join('')+'<span>Letter = type</span>';
   $('title').textContent=settings.title||'Project map';document.title=settings.title||'Project map';
   if(persist)try{localStorage.setItem(KEY+'-settings',JSON.stringify(settings))}catch(e){}
 }
@@ -395,7 +408,7 @@ function render(){
   }else{
     $('list').innerHTML=v.map(it=>`<li class="item${route.has(it.id)?' sel':''}" data-id="${esc(it.id)}">
       <input type="checkbox" title="Add to route" ${route.has(it.id)?'checked':''}>
-      <span class="badge" style="background:${sOf(it.status)[2]}">${tOf(it.type)[2]}</span>
+      <span class="badge" style="background:${fill(it,90)}">${tOf(it.type)[2]}</span>
       <span><span class="it-name">${esc(it.name)}</span><br><span class="it-sub">${esc(it.address||'No address')}${it.lat==null?' · no pin':''}${fileCount.get(it.id)?' · '+fileCount.get(it.id)+' file'+(fileCount.get(it.id)>1?'s':''):''}</span></span></li>`).join('');
   }
   const n=route.size;
@@ -542,7 +555,7 @@ $('expKml').onclick=()=>{
 const clean=t=>String(t||'').replace(/[\/\\:*?"<>|\x00-\x1f]+/g,' ').replace(/\s+/g,' ').trim().replace(/^\.+/,'').slice(0,80)||'Untitled';
 function info(it){
   return ['Name: '+it.name,'Address: '+(it.address||''),'Town: '+(it.town||'Saskatoon'),'Type: '+tOf(it.type)[1],
-    'Photo status: '+sOf(it.status)[1],'Year: '+(it.year||''),'',it.notes||'','',
+    'Status: '+sOf(it.status)[1],'Year: '+(it.year||''),'',it.notes||'','',
     it.lat!=null?'Map: https://www.google.com/maps?q='+it.lat+','+it.lng:'No pin yet'].join('\r\n');
 }
 $('saveBtn').onclick=async()=>{
@@ -740,7 +753,9 @@ const panelHide=()=>[document.querySelector('.filters'),$('list'),document.query
 function typesText(st){return st.types.map(t=>(t[2]||'')+' '+t[1]).join('\n')}
 function statusText(st){return st.statuses.map(x=>x[1]).join('\n')}
 function showColors(){const lines=$('cStatus').value.split('\n').map(x=>x.trim()).filter(Boolean);
-  $('cColors').innerHTML=lines.map((x,i)=>`<span><span class="dot" style="background:${COLORS[i%COLORS.length]}"></span>${esc(x)}</span>`).join('')}
+  const old=setMode==='edit'&&BYTYPE?STATUS:null;
+  $('cColors').innerHTML=lines.map((x,i)=>{const o=old&&old[i];const bg=o?(o[3]?dot(o[2],o[3]):'#fff;border:1px solid #8a94a6'):COLORS[i%COLORS.length];
+    return `<span><span class="dot" style="background:${bg}"></span>${esc(x)}</span>`}).join('')}
 function openSet(mode){
   if(detailId)hideDetail();if(!$('form').hidden)closeForm();
   setMode=mode;panelHide().forEach(el=>el.hidden=true);$('setPanel').hidden=false;
@@ -765,7 +780,11 @@ function readSet(old){
   const tl=$('cTypes').value.split('\n').map(x=>x.trim()).filter(Boolean).map(x=>{const m=x.match(/^(\S{1,2})\s+(.+)$/);return m?{code:m[1],name:m[2]}:{code:x[0].toUpperCase(),name:x}});
   const sl=$('cStatus').value.split('\n').map(x=>x.trim()).filter(Boolean).map(x=>({name:x}));
   if(!tl.length||!sl.length)return null;
-  return {title:$('cTitle').value.trim()||'My map',types:keyed(tl,old?old.types:[]),statuses:keyed(sl,old?old.statuses:[]).map(x=>[x[0],x[1]])};
+  // colours and pin styles stay with their line by position, like the keys
+  const ot=old?old.types:[], os=old?old.statuses:[];
+  const st={title:$('cTitle').value.trim()||'My map',types:keyed(tl,ot).map((t,i)=>ot[i]&&ot[i][3]?[...t,ot[i][3]]:t),statuses:keyed(sl,os).map((x,i)=>os[i]&&os[i].length>2?[x[0],x[1],os[i][2]||'',os[i][3]||'']:[x[0],x[1]])};
+  if(old&&old.colorBy)st.colorBy=old.colorBy;
+  return st;
 }
 $('setOk').onclick=async()=>{
   if(setMode==='new'){

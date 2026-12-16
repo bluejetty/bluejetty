@@ -70,6 +70,13 @@ map is built in); edit `map/src/` and rebuild per `map/src/README.md`, never the
 The page holds no project data — projects, photos and PDFs live in the owner's PROJECTS.zip and
 browser — so a visitor sees an empty map. A lock screen exists in the code but is off (no hash set).
 
+Pin colours come from the file's own `settings` (saved in `_map/map-data.json`), not the page.
+By default a pin is its **status** colour, assigned by position from `COLORS`. A file with
+`colorBy:'type'` colours pins by **type** instead (`type[3]`), and each status says what it does
+to that colour (`status[3]`): `''` leaves it, `'half'` paints half the pin in the status colour
+(the owner's grey "Not a showcase"), `'full'` replaces it (yellow "Not sure it is mine").
+The Categories editor carries those colours along by line position, so renaming keeps them.
+
 ## Known and unfinished
 
 - **The homepage links to nothing but a PDF and a phone number.** Eleven
