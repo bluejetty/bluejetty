@@ -231,6 +231,7 @@ li.group{padding:10px 16px 6px;font-size:12px;font-weight:700;letter-spacing:.04
       <div class="row">
         <select id="ft"><option value="">All types</option></select>
         <select id="fs"><option value="">Any status</option></select>
+        <select id="fy" title="Show one year's projects"><option value="">Any year</option></select>
       </div>
       <div class="legend" id="legend"></div>
     </div>
@@ -605,11 +606,26 @@ function applySettings(st,persist=true){
 let savedSettings=null;try{savedSettings=JSON.parse(localStorage.getItem(KEY+'-settings')||'null')}catch(e){}
 applySettings(savedSettings,false);
 
+// THE YEAR FILTER: one choice per year that has projects, oldest first,
+// then YEAR UNKNOWN for the ones with no year. A project's year is the
+// first four-digit year in its Year field ("2019", "2019-2020", "c. 2015").
+const yearOf=it=>{const m=String(it.year||'').match(/\b(19|20)\d{2}\b/);return m?m[0]:''};
+function fillYears(){
+  const el=$('fy'), keep=el.value, n=new Map();
+  items.forEach(it=>{const y=yearOf(it)||'__none';n.set(y,(n.get(y)||0)+1)});
+  while(el.options.length>1)el.remove(1);
+  [...n.keys()].filter(y=>y!=='__none').sort().forEach(y=>el.add(new Option(`${y} (${n.get(y)})`,y)));
+  if(n.has('__none'))el.add(new Option(`Year unknown (${n.get('__none')})`,'__none'));
+  el.value=[...el.options].some(o=>o.value===keep)?keep:'';
+}
 function visible(){
-  const q=$('q').value.trim().toLowerCase(), ft=$('ft').value, fs=$('fs').value;
-  return items.filter(it=>(!ft||it.type===ft)&&(!fs||(fs==='__star'?!!it.star:it.status===fs))&&(!q||[it.name,it.address,it.notes,it.year].join(' ').toLowerCase().includes(q)));
+  const q=$('q').value.trim().toLowerCase(), ft=$('ft').value, fs=$('fs').value, fy=$('fy').value;
+  return items.filter(it=>(!ft||it.type===ft)&&(!fs||(fs==='__star'?!!it.star:it.status===fs))
+    &&(!fy||(fy==='__none'?!yearOf(it):yearOf(it)===fy))
+    &&(!q||[it.name,it.address,it.notes,it.year].join(' ').toLowerCase().includes(q)));
 }
 function render(){
+  fillYears();
   const v=visible();
   $('count').textContent=items.length+' project'+(items.length===1?'':'s')+' · '+items.filter(i=>sOf(i.status)[0]===STATUS[0][0]).length+' '+STATUS[0][1].toLowerCase();
   if(!items.length){
@@ -638,7 +654,7 @@ $('list').addEventListener('click',e=>{
   if(it&&it.lat!=null)map.setView([it.lat,it.lng],Math.max(map.getZoom(),16));
   if(it)showDetail(id);
 });
-['q','ft','fs'].forEach(id=>$(id).addEventListener('input',render));
+['q','ft','fs','fy'].forEach(id=>$(id).addEventListener('input',render));
 
 // ---- form
 function setDraft(lat,lng){
