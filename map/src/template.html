@@ -245,11 +245,12 @@ li.group{padding:10px 16px 6px;font-size:12px;font-weight:700;letter-spacing:.04
         <button id="catBtn">Categories</button>
         <button id="fitBtn">Show all</button>
         <button id="openBtn">Open file</button>
-        <button id="addBtn" title="Add another PROJECTS zip (e.g. a second decade) to the map that is open, without removing anything">Add file</button>
+        <button id="addFileBtn" title="Add another PROJECTS zip (e.g. a second decade) to the map that is open, without removing anything">Add file</button>
         <button id="saveBtn" class="primary">Save file</button>
         <button id="expKml">For Google</button>
       </div>
       <input type="file" id="impFile" accept=".zip,.json,application/zip,application/json" multiple hidden>
+      <div class="hint" id="loadedFrom" style="font-weight:600;color:var(--ink,#1d1f20)" hidden></div>
       <div class="hint" id="storeInfo"></div>
       <div class="hint">Save file writes everything to one zip (like PROJECTS.zip): a folder per address with its PDFs and photos, which you can browse without the map. Open file loads it back (it replaces what is open). Add file puts another zip on the map alongside what is open, so several files (e.g. one per decade) can be seen together; you can also pick several zips at once in Open file. This browser also remembers your work between saves. For Google makes a KML file for Google My Maps.</div>
     </div>
@@ -313,6 +314,16 @@ let editing=null, draftLL=null, picking=false, route=new Set();
 
 let fileName='', dirty=false;
 try{fileName=localStorage.getItem(KEY+'-file')||'';dirty=localStorage.getItem(KEY+'-dirty')==='1'}catch(e){}
+// WHICH ZIPS ARE ON THE MAP (jb, 20 Dec 2026: "can you show which files are
+// loaded into the map so i can make sure"). Open file starts the list, Add
+// file adds to it, New file empties it; shown under the buttons.
+let loadedFrom=[];
+try{loadedFrom=JSON.parse(localStorage.getItem(KEY+'-from')||'[]')||[]}catch(e){loadedFrom=[]}
+function setLoadedFrom(list){loadedFrom=list;try{localStorage.setItem(KEY+'-from',JSON.stringify(list))}catch(e){}showLoadedFrom()}
+function showLoadedFrom(){const el=document.getElementById('loadedFrom');if(!el)return;
+  // a map opened before this list existed: its one file name is the best answer there is
+  const list=loadedFrom.length?loadedFrom:(fileName&&items.length?[fileName]:[]);
+  el.hidden=!list.length;el.textContent=list.length?'Files loaded on this map ('+list.length+'): '+list.join(', '):''}
 function setDirty(v){
   dirty=v;try{localStorage.setItem(KEY+'-dirty',v?'1':'0');localStorage.setItem(KEY+'-file',fileName)}catch(e){}
   $('fname').textContent=fileName?'· '+fileName:'';
@@ -663,11 +674,11 @@ async function openZip(f,add=false){
     const byId=new Map(items.map(i=>[i.id,i]));for(const it of list)byId.set(it.id,it);
     const before=items.length;items=[...byId.values()];
     if(fileName&&fileName!==f.name)fileName='PROJECTS.zip';else fileName=fileName||f.name;
-    save(false);setDirty(true);
+    save(false);setDirty(true);setLoadedFrom([...loadedFrom.filter(n=>n!==f.name),f.name]);
     return 'Added '+f.name+': '+(items.length-before)+' new projects ('+items.length+' in all) and '+n+' files';
   }
   applySettings(data.settings||PRESETS.drafting);
-  items=list;route.clear();fileName=f.name;save(false);setDirty(false);
+  items=list;route.clear();fileName=f.name;save(false);setDirty(false);setLoadedFrom([f.name]);
   return 'Opened '+list.length+' projects and '+n+' files';
 }
 function mergeList(data){
@@ -684,7 +695,8 @@ $('openBtn').onclick=()=>{
   addMode=false;$('impFile').click();
 };
 let addMode=false;
-$('addBtn').onclick=()=>{addMode=true;$('impFile').click()};
+// Its own id: 'addBtn' is + Add a project's, and sharing it took that button's click.
+$('addFileBtn').onclick=()=>{addMode=true;$('impFile').click()};
 $('impFile').onchange=async e=>{
   const fs=[...e.target.files]; if(!fs.length)return;
   if(detailId)hideDetail();
@@ -840,7 +852,7 @@ $('setOk').onclick=async()=>{
   if(setMode==='new'){
     const st=readSet(null);if(!st){toast('Add at least one type and one status');return}
     let nm=clean($('nName').value)||'NEW';if(!/\.zip$/i.test(nm))nm+='.zip';
-    await clearFiles().catch(()=>{});items=[];route.clear();fileName=nm;
+    await clearFiles().catch(()=>{});items=[];route.clear();fileName=nm;setLoadedFrom([]);
     applySettings(st);save(false);setDirty(true);closeSet();await refreshCounts();
     toast('New file '+nm+' – press Save file to keep it');
   }else{
@@ -916,7 +928,7 @@ document.addEventListener('keydown',e=>{if($('viewer').hidden)return;if(e.key===
 
 render();
 setDirty(dirty);
-refreshCounts();
+showLoadedFrom();refreshCounts();
 if(items.some(i=>i.lat!=null))$('fitBtn').click();
 }
 </script>
