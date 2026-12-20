@@ -90,7 +90,9 @@ li.group{padding:10px 16px 6px;font-size:12px;font-weight:700;letter-spacing:.04
 #viewer img{max-width:100%;max-height:calc(100vh - 110px);object-fit:contain}
 #viewer .vbar{display:flex;gap:10px;align-items:center;color:#fff;font-size:14px}
 #viewer button{background:#fff}
-#detail{display:flex;flex-direction:column;min-height:0;flex:1}
+/* THE WHOLE PANEL SCROLLS (jb, 20 Dec 2026: "make the scroll arrow scroll the entire sidebar rather than just the photos pdf area"): the name, notes and buttons go up with the photos and PDFs, so a long note no longer leaves them a sliver. */
+#detail{display:flex;flex-direction:column;min-height:0;flex:1;overflow-y:auto}
+#detail #dBody{flex:none;overflow:visible}
 #detail .dhead{padding:12px 14px;border-bottom:1px solid var(--line)}
 #detail h2{margin:6px 0 2px;font-size:19px}
 #detail .meta{color:var(--mute);font-size:13px}
@@ -1068,6 +1070,7 @@ $('setOk').onclick=async()=>{
 let detailId=null;
 const sideParts=()=>[document.querySelector('.filters'),$('list'),document.querySelector('.tools'),$('addBtn').parentElement];
 function showDetail(id){
+  const dp=document.getElementById('detail');if(dp)dp.scrollTop=0;
   const it=items.find(i=>i.id===id); if(!it)return;
   if(!$('form').hidden)closeForm();
   detailId=id;
