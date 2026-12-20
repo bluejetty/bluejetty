@@ -58,6 +58,32 @@ li.group{padding:10px 16px 6px;font-size:12px;font-weight:700;letter-spacing:.04
 .pin{width:30px;height:30px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:var(--c);border:2px solid #fff;box-shadow:0 2px 5px rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center}
 .pin span{transform:rotate(45deg);color:#fff;font:700 12px Arial,sans-serif}
 .pin.hl{outline:3px solid #ffd43b}
+/* PHOTO TRIP (jb, 20 Dec 2026): a picked pin glows; once the route is planned it carries its stop number */
+.pin.trip{box-shadow:0 0 0 3px #ffd43b,0 0 12px 6px rgba(255,212,59,.95)}
+.tripn{position:absolute;left:18px;top:-12px;min-width:20px;height:20px;padding:0 4px;border-radius:10px;background:#16202e;color:#ffd43b;font:700 12px/20px Arial,sans-serif;text-align:center;border:2px solid #ffd43b;z-index:2}
+.tripstart{width:26px;height:26px;border-radius:6px;background:#16202e;color:#ffd43b;border:2px solid #ffd43b;font:700 14px/22px Arial,sans-serif;text-align:center}
+.trip-box{display:grid;gap:6px;padding:8px;border:1px solid var(--line);border-radius:8px;background:#fffbea}
+.trip-box h4{margin:0;font-size:13px}
+.trip-box .row button{padding:6px 8px;font-size:13px}
+.trip-box button.on{background:#ffd43b;border-color:#e0b400;font-weight:700}
+.trip-legs{display:flex;flex-wrap:wrap;gap:6px}
+.trip-legs a{font-size:12px}
+#tripSheet{display:none}
+/* PRINT TRIP: the map at the top of the page, the numbered stop list below it */
+@media print{
+  body.print-trip header,body.print-trip aside,body.print-trip .leaflet-control-container{display:none!important}
+  body.print-trip{display:block;background:#fff}
+  body.print-trip main{display:block}
+  body.print-trip #map{page-break-after:avoid;margin:0 auto}
+  body.print-trip .toast{display:none!important}
+  body.print-trip #tripSheet{display:block;font:12px/1.35 Arial,sans-serif;color:#000}
+  #tripSheet h2{font-size:16px;margin:8px 0 4px}
+  #tripSheet table{width:100%;border-collapse:collapse}
+  #tripSheet td,#tripSheet th{border:1px solid #999;padding:4px 6px;vertical-align:top;text-align:left}
+  #tripSheet tr{page-break-inside:avoid}
+  #tripSheet .n{font-weight:700;font-size:14px;width:28px;text-align:center}
+  #tripSheet .ck{width:46px}
+}
 .pinwrap{position:relative;width:30px;height:30px}
 .star{position:absolute;top:-8px;right:-8px;font:18px/1 Arial,sans-serif;color:#f5b301;text-shadow:0 0 2px #fff,0 0 2px #fff,0 1px 3px rgba(0,0,0,.45);pointer-events:none}
 .star-s{color:#f5b301}
@@ -139,6 +165,7 @@ li.group{padding:10px 16px 6px;font-size:12px;font-weight:700;letter-spacing:.04
 </header>
 <main>
   <div id="map"></div>
+  <div id="tripSheet"></div>
   <aside>
     <div class="pad" style="border-bottom:1px solid var(--line)">
       <button class="primary" id="addBtn" style="width:100%">+ Add a project</button>
@@ -241,7 +268,18 @@ li.group{padding:10px 16px 6px;font-size:12px;font-weight:700;letter-spacing:.04
     <ul class="scroll" id="list"></ul>
 
     <div class="tools pad">
-      <button id="routeBtn" disabled>Route: tick projects in the list</button>
+      <div class="trip-box" id="tripBox">
+        <h4>Photo trip <span id="tripCount" style="font-weight:400;color:var(--mute)"></span></h4>
+        <div class="row">
+          <button id="tripPick" title="While on: click a pin to add it to the trip or take it off. Hold Shift and drag a box to add every pin inside it.">Pick stops</button>
+          <button id="tripStart" title="Click the map where the trip starts and ends (home). It is remembered.">Set start</button>
+          <button id="tripPlan" disabled title="Order the stops into the shortest loop from the start and back">Plan route</button>
+          <button id="tripPrint" disabled title="Print a map of the trip with numbered stops, and the stop list">Print trip</button>
+          <button id="tripClear" disabled>Clear trip</button>
+        </div>
+        <div class="hint" id="tripInfo">Press Pick stops, then click pins, or hold Shift and drag a box around a clump. Ticking a project in the list adds it too.</div>
+        <div class="trip-legs" id="tripLegs"></div>
+      </div>
       <div class="row">
         <button id="newBtn">New file</button>
         <button id="catBtn">Categories</button>
@@ -313,6 +351,12 @@ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 let items=[];
 try{items=JSON.parse(localStorage.getItem(KEY)||'[]')||[]}catch(e){items=[]}
 let editing=null, draftLL=null, picking=false, route=new Set();
+// THE PHOTO TRIP'S STOPS, ORDER AND START, kept in this browser (see PHOTO TRIP below).
+const TRIP_KEY=KEY+'-trip';
+let tripPick=false, tripOrder=[], tripStart=null, tripLine=null, startMarker=null, settingStart=false;
+try{const t=JSON.parse(localStorage.getItem(TRIP_KEY)||'null');
+  if(t){(t.ids||[]).forEach(id=>route.add(id));tripOrder=t.order||[];tripStart=t.start||null}}catch(e){}
+
 
 let fileName='', dirty=false;
 try{fileName=localStorage.getItem(KEY+'-file')||'';dirty=localStorage.getItem(KEY+'-dirty')==='1'}catch(e){}
@@ -364,9 +408,9 @@ placeNames(baseName);
 const markers=new Map();
 let draftMarker=null;
 
-function icon(it,hl){
+function icon(it,hl,trip,tripNo){
   const c=fill(it,135), letter=tOf(it.type)[2];
-  return L.divIcon({className:'',html:`<div class="pinwrap"><div class="pin${hl?' hl':''}" style="--c:${c}"><span>${letter}</span></div>${it.star?'<b class="star">★</b>':''}</div>`,iconSize:[30,30],iconAnchor:[15,30],popupAnchor:[0,-28]});
+  return L.divIcon({className:'',html:`<div class="pinwrap"><div class="pin${hl?' hl':''}${trip?' trip':''}" style="--c:${c}"><span>${letter}</span></div>${it.star?'<b class="star">★</b>':''}${tripNo?`<b class="tripn">${tripNo}</b>`:''}</div>`,iconSize:[30,30],iconAnchor:[15,30],popupAnchor:[0,-28]});
 }
 function gmaps(it){return 'https://www.google.com/maps/dir/?api=1&destination='+it.lat+','+it.lng+'&travelmode=driving'}
 function sview(it){return 'https://www.google.com/maps/@?api=1&map_action=pano&viewpoint='+it.lat+','+it.lng}
@@ -384,8 +428,9 @@ function drawMarkers(){
   markers.clear();
   for(const it of visible()){
     if(it.lat==null)continue;
-    const m=L.marker([it.lat,it.lng],{icon:icon(it,route.has(it.id)||it.id===detailId),title:it.name,zIndexOffset:it.id===detailId?500:0}).addTo(map);
-    m.on('click',()=>showDetail(it.id));
+    const onTrip=route.has(it.id), no=onTrip?tripNoOf(it.id):0;
+    const m=L.marker([it.lat,it.lng],{icon:icon(it,it.id===detailId,onTrip,no),title:it.name,zIndexOffset:it.id===detailId?500:onTrip?300:0}).addTo(map);
+    m.on('click',()=>{if(settingStart){setTripStart(it.lat,it.lng);return}if(tripPick){toggleStop(it.id);return}showDetail(it.id)});
     markers.set(it.id,m);
   }
 }
@@ -446,21 +491,19 @@ function render(){
   }else{
     // projects with no location go in their own section at the bottom
     const row=it=>`<li class="item${route.has(it.id)?' sel':''}" data-id="${esc(it.id)}">
-      <input type="checkbox" title="Add to route" ${route.has(it.id)?'checked':''}>
+      <input type="checkbox" title="Add to the photo trip" ${route.has(it.id)?'checked':''}>
       <span class="badge" style="background:${fill(it,90)}">${tOf(it.type)[2]}</span>
       <span><span class="it-name">${esc(it.name)}${it.star?' <span class="star-s">★</span>':''}</span><br><span class="it-sub">${esc(it.address||'No address')}${it.lat==null?' · no pin':''}${fileCount.get(it.id)?' · '+fileCount.get(it.id)+' file'+(fileCount.get(it.id)>1?'s':''):''}</span></span></li>`;
     const pinned=v.filter(i=>i.lat!=null), loose=v.filter(i=>i.lat==null);
     $('list').innerHTML=pinned.map(row).join('')+(loose.length?`<li class="group">No location yet · ${loose.length}</li>`+loose.map(row).join(''):'');
   }
-  const n=route.size;
-  $('routeBtn').disabled=!n;
-  $('routeBtn').textContent=n?`Open route in Google Maps (${n} stop${n>1?'s':''})`:'Route: tick projects in the list';
+  showTrip();
   drawMarkers();
 }
 $('list').addEventListener('click',e=>{
   const li=e.target.closest('li.item'); if(!li)return;
   const id=li.dataset.id;
-  if(e.target.matches('input[type=checkbox]')){e.target.checked?route.add(id):route.delete(id);render();return}
+  if(e.target.matches('input[type=checkbox]')){e.target.checked?route.add(id):route.delete(id);tripChanged();render();return}
   const it=items.find(i=>i.id===id);
   if(it&&it.lat!=null)map.setView([it.lat,it.lng],Math.max(map.getZoom(),16));
   if(it)showDetail(id);
@@ -573,16 +616,146 @@ $('fAddr').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault()
 
 // ---- route, fit, export, import
 function dist(a,b){const dx=(a.lng-b.lng)*Math.cos(a.lat*Math.PI/180),dy=a.lat-b.lat;return dx*dx+dy*dy}
-$('routeBtn').onclick=()=>{
-  let stops=items.filter(i=>route.has(i.id)&&i.lat!=null);
-  if(!stops.length){toast('Those projects have no pins yet');return}
-  if(stops.length>10){toast('Google Maps takes 10 stops at a time: using the first 10');stops=stops.slice(0,10)}
-  const c=map.getCenter(); let cur={lat:c.lat,lng:c.lng}, order=[], left=[...stops];
-  while(left.length){left.sort((a,b)=>dist(cur,a)-dist(cur,b));cur=left.shift();order.push(cur)}
-  const dest=order.pop();
-  let url='https://www.google.com/maps/dir/?api=1&travelmode=driving&destination='+dest.lat+','+dest.lng;
-  if(order.length)url+='&waypoints='+order.map(s=>s.lat+','+s.lng).join('%7C');
-  const a=document.createElement('a');a.href=url;a.target='_blank';a.rel='noopener';document.body.appendChild(a);a.click();a.remove();
+// ---- PHOTO TRIP (jb, 20 Dec 2026): "i'd like to make a route to go around
+// and take photos of houses ... first i'd like to be able to select which
+// ones ... (maybe add a glow around each pin i select) ... once i have
+// selected a bunch can you make a ROUTE that will save me gas ... on
+// different days i can choose different clumps of houses nearby and then can
+// i print a map that shows exactly where i need to go".
+//
+// The stops are `route` (the ticked projects). PICK STOPS makes a pin click
+// add or remove it, and Shift + drag a box adds every pin showing inside it
+// (so a status filter first picks only, say, the ones needing photos). PLAN
+// ROUTE orders them into the shortest loop from the START (home, set once on
+// the map) and back: nearest neighbour, then 2-opt until no swap shortens it.
+// Distances are straight lines on the ground; Google Maps does the roads.
+// The trip, its order and the start are kept in this browser.
+function saveTrip(){try{localStorage.setItem(TRIP_KEY,JSON.stringify({ids:[...route],order:tripOrder,start:tripStart}))}catch(e){}}
+function tripNoOf(id){const i=tripOrder.indexOf(id);return i<0?0:i+1}
+// a change to the stops throws the old order away: PLAN ROUTE again
+function tripChanged(){tripOrder=[];saveTrip()}
+function toggleStop(id){route.has(id)?route.delete(id):route.add(id);tripChanged();render()}
+const km=(a,b)=>{const R=6371,la=(a.lat+b.lat)/2*Math.PI/180,dx=(b.lng-a.lng)*Math.PI/180*Math.cos(la),dy=(b.lat-a.lat)*Math.PI/180;return R*Math.hypot(dx,dy)};
+function tourLength(pts,loop){let d=0;for(let i=1;i<pts.length;i++)d+=km(pts[i-1],pts[i]);if(loop&&pts.length>1)d+=km(pts[pts.length-1],pts[0]);return d}
+// THE ORDER. pts[0] is the start when there is one (it stays first); a loop
+// comes back to it. Nearest neighbour gives a first tour, 2-opt then reverses
+// any stretch that makes it shorter, until none does.
+function planTour(stops,start){
+  if(!stops.length)return [];
+  const loop=!!start;
+  const firstFrom=from=>{const left=[...stops],out=[];let cur=from;
+    while(left.length){let bi=0;for(let i=1;i<left.length;i++)if(km(cur,left[i])<km(cur,left[bi]))bi=i;cur=left.splice(bi,1)[0];out.push(cur)}return out};
+  let best=null,bestLen=Infinity;
+  const seeds=start?[start]:stops.slice(0,40);
+  for(const seed of seeds){
+    let t=start?[start,...firstFrom(start)]:[seed,...firstFrom(seed).filter(x=>x!==seed)];
+    // 2-opt: never move pts[0]
+    let better=true,guard=0;
+    while(better&&guard++<200){better=false;
+      for(let i=1;i<t.length-1;i++)for(let k=i+1;k<t.length;k++){
+        const a=t[i-1],b=t[i],c=t[k],d=k+1<t.length?t[k+1]:(loop?t[0]:null);
+        const before=km(a,b)+(d?km(c,d):0), after=km(a,c)+(d?km(b,d):0);
+        if(after<before-1e-9){t=[...t.slice(0,i),...t.slice(i,k+1).reverse(),...t.slice(k+1)];better=true}
+      }}
+    const len=tourLength(t,loop);if(len<bestLen){bestLen=len;best=t}
+  }
+  return start?best.slice(1):best;
+}
+function tripStops(){return items.filter(i=>route.has(i.id)&&i.lat!=null)}
+function drawTripLine(){
+  if(tripLine){tripLine.remove();tripLine=null}
+  const order=tripOrder.map(id=>items.find(i=>i.id===id)).filter(i=>i&&i.lat!=null);
+  if(order.length){
+    const pts=[...(tripStart?[tripStart]:[]),...order,...(tripStart?[tripStart]:[])].map(p=>[p.lat,p.lng]);
+    tripLine=L.polyline(pts,{color:'#16202e',weight:3,opacity:.85,dashArray:'7 6'}).addTo(map);
+  }
+}
+function drawStart(){
+  if(startMarker){startMarker.remove();startMarker=null}
+  if(tripStart)startMarker=L.marker([tripStart.lat,tripStart.lng],{icon:L.divIcon({className:'',html:'<div class="tripstart" title="Trip start and end">⌂</div>',iconSize:[26,26],iconAnchor:[13,13]}),zIndexOffset:400,title:'Trip start and end'}).addTo(map);
+}
+// Google Maps takes ten places a link (start, eight stops, end), so a long
+// trip goes out as legs, each leg starting where the last one ended.
+function tripLegs(){
+  const order=tripOrder.map(id=>items.find(i=>i.id===id)).filter(i=>i&&i.lat!=null);
+  if(!order.length)return [];
+  const pts=[...(tripStart?[{...tripStart,name:'Start'}]:[]),...order,...(tripStart?[{...tripStart,name:'Start'}]:[])];
+  const legs=[];
+  for(let i=0;i<pts.length-1;i+=9){const leg=pts.slice(i,i+10);if(leg.length>1)legs.push(leg)}
+  return legs.map(leg=>{
+    const ll=p=>p.lat+','+p.lng, mid=leg.slice(1,-1);
+    let url='https://www.google.com/maps/dir/?api=1&travelmode=driving&origin='+ll(leg[0])+'&destination='+ll(leg[leg.length-1]);
+    if(mid.length)url+='&waypoints='+mid.map(ll).join('%7C');
+    return {url,from:leg[0],to:leg[leg.length-1],n:leg.length};
+  });
+}
+function showTrip(){
+  const stops=tripStops(), n=route.size, loose=n-stops.length;
+  $('tripCount').textContent=n?`· ${n} stop${n>1?'s':''}`:'';
+  $('tripPlan').disabled=!stops.length;$('tripClear').disabled=!n;$('tripPrint').disabled=!tripOrder.length;
+  $('tripPick').classList.toggle('on',tripPick);$('tripPick').textContent=tripPick?'Picking… (done)':'Pick stops';
+  $('tripStart').classList.toggle('on',settingStart);
+  let info=tripPick?'Click pins to add or remove them; hold Shift and drag a box to add a clump. ':'';
+  if(tripOrder.length){const order=tripOrder.map(id=>items.find(i=>i.id===id)).filter(i=>i&&i.lat!=null);
+    const pts=[...(tripStart?[tripStart]:[]),...order];
+    info+=`Route planned: ${order.length} stops, about ${Math.round(tourLength(pts,!!tripStart)*1.3)} km of driving${tripStart?' from the start and back':''} (estimate). `;}
+  else if(stops.length)info+='Press Plan route to put them in the order that saves the most driving. ';
+  if(!tripStart&&n)info+='Tip: Set start (home) once so the route begins and ends there. ';
+  if(loose)info+=`${loose} picked project${loose>1?'s have':' has'} no pin and ${loose>1?'are':'is'} left out. `;
+  if(!n&&!tripPick)info='Press Pick stops, then click pins, or hold Shift and drag a box around a clump. Ticking a project in the list adds it too.';
+  $('tripInfo').textContent=info.trim();
+  const legs=tripLegs();
+  $('tripLegs').innerHTML=legs.map((l,i)=>`<a class="btn" href="${l.url}" target="_blank" rel="noopener">Google Maps${legs.length>1?` leg ${i+1}`:''}</a>`).join('');
+  drawTripLine();drawStart();
+}
+$('tripPick').onclick=()=>{tripPick=!tripPick;settingStart=false;
+  // Shift + drag is Leaflet's box zoom; while picking it picks instead
+  tripPick?map.boxZoom.disable():map.boxZoom.enable();showTrip()};
+$('tripStart').onclick=()=>{settingStart=!settingStart;if(settingStart){tripPick=false;map.boxZoom.enable();toast('Click the map where the trip starts and ends')}showTrip()};
+$('tripPlan').onclick=()=>{
+  const stops=tripStops();if(!stops.length)return;
+  tripOrder=planTour(stops,tripStart).map(s=>s.id);saveTrip();render();
+  const pts=[...(tripStart?[[tripStart.lat,tripStart.lng]]:[]),...stops.map(s=>[s.lat,s.lng])];
+  map.fitBounds(pts,{padding:[50,50],maxZoom:16});
+  toast('Route planned: '+tripOrder.length+' stops in order');
+};
+$('tripClear').onclick=()=>{route.clear();tripOrder=[];saveTrip();render();toast('Trip cleared')};
+// the start is where the map is clicked, or the pin clicked (home is often a project too)
+function setTripStart(lat,lng){tripStart={lat:+(+lat).toFixed(6),lng:+(+lng).toFixed(6)};settingStart=false;tripChanged();showTrip();toast('Start set')}
+map.on('click',e=>{if(settingStart)setTripStart(e.latlng.lat,e.latlng.lng)});
+// SHIFT + DRAG A BOX while picking: every pin showing inside it joins the trip
+let boxStart=null, boxRect=null;
+map.on('mousedown',e=>{if(!tripPick||!e.originalEvent.shiftKey)return;
+  boxStart=e.latlng;map.dragging.disable();
+  boxRect=L.rectangle(L.latLngBounds(boxStart,boxStart),{color:'#e0b400',weight:2,dashArray:'5 4',fillColor:'#ffd43b',fillOpacity:.12}).addTo(map)});
+map.on('mousemove',e=>{if(boxRect)boxRect.setBounds(L.latLngBounds(boxStart,e.latlng))});
+const endBox=()=>{if(!boxRect)return;const b=boxRect.getBounds();boxRect.remove();boxRect=null;map.dragging.enable();
+  const got=visible().filter(i=>i.lat!=null&&b.contains([i.lat,i.lng])&&!route.has(i.id));
+  got.forEach(i=>route.add(i.id));if(got.length){tripChanged();render()}toast(got.length?`Added ${got.length} stop${got.length>1?'s':''}`:'No new pins in that box')};
+map.on('mouseup',endBox);document.addEventListener('mouseup',endBox);
+// PRINT TRIP: the map sized to the page and fitted to the trip, the numbered
+// list under it, then the browser's own print (Save as PDF works too).
+$('tripPrint').onclick=()=>{
+  const order=tripOrder.map(id=>items.find(i=>i.id===id)).filter(i=>i&&i.lat!=null);if(!order.length)return;
+  const d=new Date(), when=d.toLocaleDateString(undefined,{weekday:'long',year:'numeric',month:'long',day:'numeric'});
+  const pts=[...(tripStart?[tripStart]:[]),...order];
+  const dist=Math.round(tourLength(pts,!!tripStart)*1.3);
+  $('tripSheet').innerHTML=`<h2>Photo trip · ${esc(when)} · ${order.length} stops · about ${dist} km</h2>
+    <table><thead><tr><th class="n">#</th><th>Address</th><th>Project</th><th>Notes</th><th class="ck">Photo ✓</th></tr></thead><tbody>
+    ${order.map((it,i)=>`<tr><td class="n">${i+1}</td><td><b>${esc(it.address||'')}</b>${it.town&&it.town!=='Saskatoon'?'<br>'+esc(it.town):''}</td><td>${esc(it.name)}</td><td>${esc(String(it.notes||'').slice(0,160))}${String(it.notes||'').length>160?'…':''}</td><td class="ck"></td></tr>`).join('')}
+    </tbody></table>`;
+  const el=$('map'), keep={w:el.style.width,h:el.style.height,center:map.getCenter(),zoom:map.getZoom()};
+  document.body.classList.add('print-trip');
+  // the size the map prints at (a letter page inside its margins), so the fit
+  // below is the fit on paper; and fitted to the HOUSES, close enough to find
+  // them -- the line still runs off toward the start when home is far away.
+  el.style.width='720px';el.style.height='600px';map.invalidateSize();
+  map.fitBounds(order.map(p=>[p.lat,p.lng]),{padding:[36,36],maxZoom:17,animate:false});
+  const done=()=>{window.removeEventListener('afterprint',done);document.body.classList.remove('print-trip');
+    el.style.width=keep.w;el.style.height=keep.h;map.invalidateSize();map.setView(keep.center,keep.zoom,{animate:false})};
+  window.addEventListener('afterprint',done);
+  toast('Getting the map ready to print…');
+  setTimeout(()=>window.print(),1800);
 };
 $('fitBtn').onclick=()=>{const pts=visible().filter(i=>i.lat!=null).map(i=>[i.lat,i.lng]);pts.length?map.fitBounds(pts,{padding:[40,40],maxZoom:16}):map.setView([52.1332,-106.67],12)};
 function downloadBlob(name,blob){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000)}
