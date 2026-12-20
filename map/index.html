@@ -861,6 +861,7 @@ async function openZip(f,add=false){
     // keep the categories that are open, and take any type or status this file has that they lack
     const st=JSON.parse(JSON.stringify(settings||PRESETS.drafting)), inc=data.settings||{};
     for(const k of ['types','statuses']){const have=new Set(st[k].map(x=>x[0]));for(const x of inc[k]||[])if(!have.has(x[0])){st[k].push(x);have.add(x[0])}}
+    if(inc.title&&inc.title!==st.title)st.title='Project map'; // e.g. '2000s' + '2010s' files together
     applySettings(st);
     const byId=new Map(items.map(i=>[i.id,i]));for(const it of list)byId.set(it.id,it);
     const before=items.length;items=[...byId.values()];
