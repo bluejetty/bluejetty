@@ -231,6 +231,7 @@ li.group{padding:10px 16px 6px;font-size:12px;font-weight:700;letter-spacing:.04
       <div class="row">
         <select id="ft"><option value="">All types</option></select>
         <select id="fs"><option value="">Any status</option></select>
+        <select id="fy" title="Show one year's projects"><option value="">Any year</option></select>
       </div>
       <div class="legend" id="legend"></div>
     </div>
@@ -244,12 +245,13 @@ li.group{padding:10px 16px 6px;font-size:12px;font-weight:700;letter-spacing:.04
         <button id="catBtn">Categories</button>
         <button id="fitBtn">Show all</button>
         <button id="openBtn">Open file</button>
+        <button id="addBtn" title="Add another PROJECTS zip (e.g. a second decade) to the map that is open, without removing anything">Add file</button>
         <button id="saveBtn" class="primary">Save file</button>
         <button id="expKml">For Google</button>
       </div>
-      <input type="file" id="impFile" accept=".zip,.json,application/zip,application/json" hidden>
+      <input type="file" id="impFile" accept=".zip,.json,application/zip,application/json" multiple hidden>
       <div class="hint" id="storeInfo"></div>
-      <div class="hint">Save file writes everything to one zip (like PROJECTS.zip): a folder per address with its PDFs and photos, which you can browse without the map. Open file loads it back. This browser also remembers your work between saves. For Google makes a KML file for Google My Maps.</div>
+      <div class="hint">Save file writes everything to one zip (like PROJECTS.zip): a folder per address with its PDFs and photos, which you can browse without the map. Open file loads it back (it replaces what is open). Add file puts another zip on the map alongside what is open, so several files (e.g. one per decade) can be seen together; you can also pick several zips at once in Open file. This browser also remembers your work between saves. For Google makes a KML file for Google My Maps.</div>
     </div>
   </aside>
 </main>
@@ -402,11 +404,26 @@ function applySettings(st,persist=true){
 let savedSettings=null;try{savedSettings=JSON.parse(localStorage.getItem(KEY+'-settings')||'null')}catch(e){}
 applySettings(savedSettings,false);
 
+// THE YEAR FILTER: one choice per year that has projects, oldest first,
+// then YEAR UNKNOWN for the ones with no year. A project's year is the
+// first four-digit year in its Year field ("2019", "2019-2020", "c. 2015").
+const yearOf=it=>{const m=String(it.year||'').match(/\b(19|20)\d{2}\b/);return m?m[0]:''};
+function fillYears(){
+  const el=$('fy'), keep=el.value, n=new Map();
+  items.forEach(it=>{const y=yearOf(it)||'__none';n.set(y,(n.get(y)||0)+1)});
+  while(el.options.length>1)el.remove(1);
+  [...n.keys()].filter(y=>y!=='__none').sort().forEach(y=>el.add(new Option(`${y} (${n.get(y)})`,y)));
+  if(n.has('__none'))el.add(new Option(`Year unknown (${n.get('__none')})`,'__none'));
+  el.value=[...el.options].some(o=>o.value===keep)?keep:'';
+}
 function visible(){
-  const q=$('q').value.trim().toLowerCase(), ft=$('ft').value, fs=$('fs').value;
-  return items.filter(it=>(!ft||it.type===ft)&&(!fs||(fs==='__star'?!!it.star:it.status===fs))&&(!q||[it.name,it.address,it.notes,it.year].join(' ').toLowerCase().includes(q)));
+  const q=$('q').value.trim().toLowerCase(), ft=$('ft').value, fs=$('fs').value, fy=$('fy').value;
+  return items.filter(it=>(!ft||it.type===ft)&&(!fs||(fs==='__star'?!!it.star:it.status===fs))
+    &&(!fy||(fy==='__none'?!yearOf(it):yearOf(it)===fy))
+    &&(!q||[it.name,it.address,it.notes,it.year].join(' ').toLowerCase().includes(q)));
 }
 function render(){
+  fillYears();
   const v=visible();
   $('count').textContent=items.length+' project'+(items.length===1?'':'s')+' · '+items.filter(i=>sOf(i.status)[0]===STATUS[0][0]).length+' '+STATUS[0][1].toLowerCase();
   if(!items.length){
@@ -435,7 +452,7 @@ $('list').addEventListener('click',e=>{
   if(it&&it.lat!=null)map.setView([it.lat,it.lng],Math.max(map.getZoom(),16));
   if(it)showDetail(id);
 });
-['q','ft','fs'].forEach(id=>$(id).addEventListener('input',render));
+['q','ft','fs','fy'].forEach(id=>$(id).addEventListener('input',render));
 
 // ---- form
 function setDraft(lat,lng){
@@ -601,7 +618,7 @@ $('saveBtn').onclick=async()=>{
   toast('Saved '+items.length+' projects to '+fileName);
 };
 async function clearFiles(){if(!(await idbOK)){mem.clear();return}return reqP((await store('readwrite')).clear())}
-async function openZip(f){
+async function openZip(f,add=false){
   const z=await JSZip.loadAsync(f);
   const mf=z.file('_map/map-data.json');
   if(!mf){ // older backup zip: add its projects and files to what is open
@@ -613,10 +630,11 @@ async function openZip(f){
     mergeList(data);return 'Added '+data.length+' projects'+(n?' and '+n+' files':'');
   }
   const data=JSON.parse(await mf.async('string'));
-  await clearFiles();
+  if(!add)await clearFiles();
   const known=new Set(), list=[];let n=0;
   for(const p of data.projects||[]){
     const {files=[],folder,...it}=p;list.push(it);
+    if(add)await delProjectFiles(it.id); // the same project opened again: its files come from this zip
     for(const m of files){
       known.add(m.path);const e=z.file(m.path);if(!e)continue;
       const t=z.file('_map/thumbs/'+m.id+'.jpg');
@@ -636,6 +654,18 @@ async function openZip(f){
       await putFile({id:newId(),project:it.id,name:nm,type,size:blob.size,added:Date.now(),blob,thumb});n++;
     }
   }
+  if(add){
+    // keep the categories that are open, and take any type or status this file has that they lack
+    const st=JSON.parse(JSON.stringify(settings||PRESETS.drafting)), inc=data.settings||{};
+    for(const k of ['types','statuses']){const have=new Set(st[k].map(x=>x[0]));for(const x of inc[k]||[])if(!have.has(x[0])){st[k].push(x);have.add(x[0])}}
+    if(inc.title&&inc.title!==st.title)st.title='Project map'; // e.g. '2000s' + '2010s' files together
+    applySettings(st);
+    const byId=new Map(items.map(i=>[i.id,i]));for(const it of list)byId.set(it.id,it);
+    const before=items.length;items=[...byId.values()];
+    if(fileName&&fileName!==f.name)fileName='PROJECTS.zip';else fileName=fileName||f.name;
+    save(false);setDirty(true);
+    return 'Added '+f.name+': '+(items.length-before)+' new projects ('+items.length+' in all) and '+n+' files';
+  }
   applySettings(data.settings||PRESETS.drafting);
   items=list;route.clear();fileName=f.name;save(false);setDirty(false);
   return 'Opened '+list.length+' projects and '+n+' files';
@@ -651,17 +681,25 @@ $('openBtn').onclick=()=>{
   if(dirty&&items.length&&!openArmed){openArmed=true;$('openBtn').textContent='Unsaved! Tap again';$('openBtn').classList.add('danger','armed');
     setTimeout(()=>{openArmed=false;$('openBtn').textContent='Open file';$('openBtn').classList.remove('danger','armed')},3500);return}
   openArmed=false;$('openBtn').textContent='Open file';$('openBtn').classList.remove('danger','armed');
-  $('impFile').click();
+  addMode=false;$('impFile').click();
 };
+let addMode=false;
+$('addBtn').onclick=()=>{addMode=true;$('impFile').click()};
 $('impFile').onchange=async e=>{
-  const f=e.target.files[0]; if(!f)return;
+  const fs=[...e.target.files]; if(!fs.length)return;
   if(detailId)hideDetail();
-  try{
-    let msg;
-    if(/\.zip$/i.test(f.name)){if(!window.JSZip)throw 'nozip';toast('Opening '+f.name+'…');msg=await openZip(f)}
-    else{const data=JSON.parse(await f.text());mergeList(data);msg='Added '+data.length+' projects'}
-    await refreshCounts();toast(msg);$('fitBtn').click();
-  }catch(err){toast(err==='nozip'?'Opening a zip needs internet the first time (for the zip tool)':'That file is not a project map file')}
+  // Open file: the first file replaces what is open and the rest are added to it. Add file: every file is added.
+  let add=addMode&&items.length>0;addMode=false;
+  for(const f of fs){
+    try{
+      let msg;
+      if(/\.zip$/i.test(f.name)){if(!window.JSZip)throw 'nozip';toast((add?'Adding ':'Opening ')+f.name+'…');msg=await openZip(f,add)}
+      else{const data=JSON.parse(await f.text());mergeList(data);msg='Added '+data.length+' projects'}
+      await refreshCounts();toast(msg);
+    }catch(err){toast(err==='nozip'?'Opening a zip needs internet the first time (for the zip tool)':f.name+' is not a project map file')}
+    add=true;
+  }
+  $('fitBtn').click();
   e.target.value='';
 };
 
