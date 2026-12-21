@@ -55,6 +55,9 @@ li.item input{width:auto;margin-top:3px;flex:none;width:18px;height:18px}
 li.group{padding:10px 16px 6px;font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--mute);background:#f3f5f8;border-top:1px solid var(--line)}
 .empty b{color:var(--ink);display:block;font-size:16px;margin-bottom:6px}
 .tools{border-top:1px solid var(--line);display:grid;gap:8px}
+/* THE LIST KEEPS ITS ROOM (21 Dec 2026): on a 768px-high screen the Photo trip box and the file buttons took the whole panel and squeezed the project list to nothing. The list keeps at least 200px; the tools below it scroll in their own box when they run longer. */
+#list{min-height:200px}
+.tools{max-height:40vh;overflow-y:auto;align-content:start}
 .pin{width:30px;height:30px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:var(--c);border:2px solid #fff;box-shadow:0 2px 5px rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center}
 .pin span{transform:rotate(45deg);color:#fff;font:700 12px Arial,sans-serif}
 .pin.hl{outline:3px solid #ffd43b}
@@ -222,7 +225,8 @@ li.group{padding:10px 16px 6px;font-size:12px;font-weight:700;letter-spacing:.04
         <p class="notes" id="dNotes"></p>
         <div class="row">
           <a class="btn" id="dDir" target="_blank" rel="noopener">Directions</a>
-          <a class="btn" id="dSv" target="_blank" rel="noopener">Street View</a>
+          <a class="btn" id="dSv" target="_blank" rel="noopener">Google Street View</a>
+          <a class="btn" id="dSat" target="_blank" rel="noopener">Google Sat. View</a>
           <button type="button" id="dEdit">Edit</button>
         </div>
       </div>
@@ -617,12 +621,15 @@ function icon(it,hl,trip,tripNo){
 }
 function gmaps(it){return 'https://www.google.com/maps/dir/?api=1&destination='+it.lat+','+it.lng+'&travelmode=driving'}
 function sview(it){return 'https://www.google.com/maps/@?api=1&map_action=pano&viewpoint='+it.lat+','+it.lng}
+// GOOGLE SAT. VIEW (jb, 21 Dec 2026): Google Maps' own satellite picture, close in on the pin
+function satview(it){return 'https://www.google.com/maps/@?api=1&map_action=map&center='+it.lat+','+it.lng+'&zoom=19&basemap=satellite'}
 function popup(it){
   return `<div class="pop"><h3>${esc(it.name)}</h3>
   <p>${it.star?'<span class="star-s">★</span> ':''}${esc(tOf(it.type)[1])} · ${esc(sOf(it.status)[1])}${it.year?' · '+esc(it.year):''}</p>
   ${it.address?`<p>${esc(it.address)}</p>`:''}${it.notes?`<p style="color:#5b6779">${esc(it.notes)}</p>`:''}
   <div class="row"><a class="btn" href="${gmaps(it)}" target="_blank" rel="noopener">Directions</a>
-  <a class="btn" href="${sview(it)}" target="_blank" rel="noopener">Street View</a>
+  <a class="btn" href="${sview(it)}" target="_blank" rel="noopener">Google Street View</a>
+  <a class="btn" href="${satview(it)}" target="_blank" rel="noopener">Google Sat. View</a>
   <button data-edit="${esc(it.id)}">Edit</button></div>
   <div class="pop-files" data-files="${esc(it.id)}"></div></div>`;
 }
@@ -1253,8 +1260,8 @@ function showDetail(id){
   $('dAddr').textContent=it.address||'';
   $('dNotes').textContent=it.notes||'';$('dNotes').hidden=!it.notes;
   const pinned=it.lat!=null;
-  $('dDir').hidden=$('dSv').hidden=!pinned;
-  if(pinned){$('dDir').href=gmaps(it);$('dSv').href=sview(it)}
+  $('dDir').hidden=$('dSv').hidden=$('dSat').hidden=!pinned;
+  if(pinned){$('dDir').href=gmaps(it);$('dSv').href=sview(it);$('dSat').href=satview(it)}
   $('dHint').textContent='';
   drawMarkers();
   fillDetailFiles();
